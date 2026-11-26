@@ -797,7 +797,7 @@ def calcola_record_assoluto(colonna_base, df_target=None):
                     info = {"valore": val, "lato": c.split(' ')[-1] if 'DX' in c or 'SX' in c else "Assoluto", "data": row['Data'], "bw": peso}
     return info
 
-def render_card(titolo, info, unit="kg"):
+def render_card(titolo, info, unit="kg", fmax=None):
     if info["valore"] > 0:
         formato_card = ".0f" if (titolo == "N° Trazioni" or unit == "rep") else ".1f"
         unit_card = "" if titolo == "N° Trazioni" else unit
@@ -805,12 +805,18 @@ def render_card(titolo, info, unit="kg"):
         html += f'<div class="metric-value">{info["valore"]:{formato_card}} <span class="metric-unit">{unit_card}</span></div>'
         
         # Conversione sicura per evitare TypeError se 'bw' è una stringa o vuoto
-        bw_val = pd.to_numeric(info["bw"], errors='coerce')
+        bw_val = pd.to_numeric(str(info["bw"]).replace(',', '.'), errors='coerce')
         if pd.notna(bw_val) and bw_val > 0 and unit == "kg":
             perc = (info["valore"] / bw_val) * 100
             html += f'<span class="metric-bw">{perc:.1f}% BW</span>'
+        elif unit == "kg/s":
+            if pd.notna(bw_val) and bw_val > 0:
+                html += f'<span class="metric-bw">{((info["valore"] / 10.0) / bw_val) * 100:.0f}% BW in 0,1s</span>'
+            if fmax is not None and pd.notna(fmax) and fmax > 0:
+                html += f'<span class="metric-bw" style="color: #6366f1;">{(fmax / info["valore"]) * 1000:.0f} ms al Max</span>'
             
-        html += f'<div class="metric-sub">Lato: {info["lato"]} | Data: <b>{info["data"]}</b></div></div>'
+        data_card = formatta_data_breve(info["data"])
+        html += f'<div class="metric-sub">Lato: {info["lato"]} | Data: <b>{data_card}</b></div></div>'
         return html
     return None
 
@@ -1132,7 +1138,7 @@ with tab1:
             else:
                 st.caption("5. Check Sistema Aerobico: Nessun dato per Critical Force e Dita Concentrica nello storico.")
 
-            # --- 6. ANALISI RFD (CONTACT STRENGTH SUI TEMPI DI CONTATTO REALI) ---
+            # --- 6. ANALISI RFD (VALORE ASSOLUTO, /BW E /FMAX) ---
             cols_rfd = [c for c in df_atleta.columns if "rfd" in c.lower() and "dita" in c.lower()]
             if not cols_rfd:
                 cols_rfd = [c for c in df_atleta.columns if "rfd" in c.lower() and not "pull" in c.lower()]
@@ -1154,9 +1160,21 @@ with tab1:
 
             rfd_picco = max(rfd_dx_val, rfd_sx_val, rfd_picco if rfd_picco else 0.0)
             if rfd_picco > 0:
-                tempo_contatto = 0.20
-                forza_contatto_200ms = rfd_picco * tempo_contatto
-                perc_espressa_200ms = (forza_contatto_200ms / val_conc * 100) if val_conc > 0 else None
+                # Calcoli intuitivi su scala 0,1s e millisecondi
+                forza_01s = rfd_picco / 10.0
+                dx_01s = rfd_dx_val / 10.0
+                sx_01s = rfd_sx_val / 10.0
+
+                if peso_kpi and peso_kpi > 0:
+                    perc_bw_01s = (forza_01s / peso_kpi) * 100
+                    dx_bw_01s = (dx_01s / peso_kpi) * 100 if dx_01s > 0 else 0.0
+                    sx_bw_01s = (sx_01s / peso_kpi) * 100 if sx_01s > 0 else 0.0
+                else:
+                    perc_bw_01s = None
+                    dx_bw_01s = 0.0
+                    sx_bw_01s = 0.0
+
+                tempo_max_ms = (val_conc / rfd_picco) * 1000 if (val_conc and val_conc > 0) else None
 
                 if rfd_picco >= 180:
                     badge_rfd = "Elevata (Élite)"
@@ -1166,31 +1184,33 @@ with tab1:
                     diagnosi_rfd = "Buona reattività neurale: l'atleta esprime forza di contatto sufficiente sulla maggior parte dei movimenti balistici."
                 else:
                     badge_rfd = "Latenza di Reclutamento (Motore Diesel)"
-                    diagnosi_rfd = "La forza massimale è presente ma sale troppo lentamente: l'atleta rischia di perdere la presa nei primi 200ms prima di aver sviluppato la tensione utile."
+                    diagnosi_rfd = "La forza massimale sale troppo lentamente: inserire lavori specifici di esplosività neurale (overcoming isometrics / campus)."
 
                 st.markdown("---")
-                st.markdown("##### 6. Riquadro Dedicato: Valori RFD & Contact Strength in Chiaro")
+                st.markdown("##### 6. Riquadro Dedicato: Valori RFD & Contact Strength")
                 col_rfd1, col_rfd2, col_rfd3 = st.columns(3)
                 with col_rfd1:
-                    delta_lati = f"DX: {rfd_dx_val:.1f} | SX: {rfd_sx_val:.1f}" if (rfd_dx_val > 0 and rfd_sx_val > 0) else None
+                    delta_lati = f"DX: {dx_01s:.1f} | SX: {sx_01s:.1f} kg" if (dx_01s > 0 and sx_01s > 0) else None
                     st.metric(
-                        "Picco RFD Dita",
-                        f"{rfd_picco:.1f} kg/s",
+                        "⚡ Scatto Dita (in 0,1 s)",
+                        f"{forza_01s:.1f} kg",
                         delta=delta_lati,
-                        help="Rate of Force Development: velocità di incremento della forza delle dita su tacca."
+                        help="Quanti kg riesci a scaricare sulla presa nel primo decimo di secondo (un battito di ciglia)."
                     )
                 with col_rfd2:
+                    delta_bw = f"DX: {dx_bw_01s:.0f}% | SX: {sx_bw_01s:.0f}%" if (dx_bw_01s > 0 and sx_bw_01s > 0) else (f"Peso: {peso_kpi:.1f} kg" if (peso_kpi and peso_kpi > 0) else None)
                     st.metric(
-                        "Forza a 200ms",
-                        f"{forza_contatto_200ms:.1f} kg",
-                        help="Forza scaricata sulla presa nella finestra di contatto reale dei lanci/dinamici (200 millisecondi = 0.2s)."
+                        "⚖️ Spinta sul tuo Peso (in 0,1 s)",
+                        f"{perc_bw_01s:.0f}% BW" if perc_bw_01s is not None else "N/D",
+                        delta=delta_bw,
+                        help="Percentuale del tuo peso corporeo che riesci a generare con le dita in un solo decimo di secondo."
                     )
                 with col_rfd3:
-                    txt_pe = f"{perc_espressa_200ms:.1f}%" if perc_espressa_200ms is not None else "N/D"
                     st.metric(
-                        "Efficienza di Contatto",
-                        txt_pe,
-                        help="Percentuale della forza concentrica massimale effettivamente sbloccata nei primi 200ms dall'impatto con la presa."
+                        "⏱️ Tempo al tuo Massimo",
+                        f"{tempo_max_ms:.0f} ms" if tempo_max_ms is not None else "N/D",
+                        delta=f"su Max {val_conc:.1f} kg" if (val_conc and val_conc > 0) else None,
+                        help="Quanti millisecondi ci metti teoricamente ad arrivare alla tua forza massima a questa velocità. Più il numero è basso, più sei esplosivo!"
                     )
 
                 asim_rfd_txt = ""
@@ -1198,16 +1218,24 @@ with tab1:
                     gap_rfd = (abs(rfd_dx_val - rfd_sx_val) / rfd_picco) * 100
                     ld_rfd = "DX" if rfd_dx_val < rfd_sx_val else "SX"
                     if gap_rfd > 15.0:
-                        asim_rfd_txt = f" <br><b>Asimmetria Esplosiva:</b> {gap_rfd:.1f}% (lato debole: {ld_rfd}) — deficit di coordinazione neurale o di spinta sull'arto debole."
+                        asim_rfd_txt = f" <br><b>Asimmetria Esplosiva:</b> {gap_rfd:.1f}% (lato debole: {ld_rfd}) — deficit di coordinazione neurale sull'arto debole."
+
+                txt_dettagli = f" — <b>{perc_bw_01s:.0f}% del tuo peso</b>" if perc_bw_01s is not None else ""
+                if tempo_max_ms is not None:
+                    txt_dettagli += f" — <b>{tempo_max_ms:.0f} ms per arrivare al massimo</b>"
 
                 st.markdown(
                     f"<div style='background-color: #f8fafc; border-left: 4px solid #8b5cf6; padding: 12px 16px; border-radius: 6px; margin-top: 10px; font-size: 0.92em; color: #1e293b; line-height: 1.5;'>"
                     f"<b>Diagnosi Contact Strength [{formatta_data_breve(d_rfd)}]:</b> {badge_rfd}<br>"
-                    f"Nel tempo di contatto reale di un movimento dinamico (<b>200 ms</b>), l'atleta genera <b>{forza_contatto_200ms:.1f} kg</b>"
-                    f"{f' ({perc_espressa_200ms:.1f}% della forza massima concentrica di {val_conc:.1f} kg)' if perc_espressa_200ms else ''}. "
-                    f"{diagnosi_rfd}{asim_rfd_txt}"
+                    f"Picco allo scatto: <b>{forza_01s:.1f} kg in 0,1 s</b>{txt_dettagli} <small style='color: #64748b;'>({rfd_picco:.1f} kg/s)</small>. {diagnosi_rfd}{asim_rfd_txt}"
                     f"</div>",
                     unsafe_allow_html=True
+                )
+                st.info(
+                    "💡 **Cosa significano questi numeri?** Pensa a un'auto: la **Forza Massima** è la velocità massima che puoi raggiungere, "
+                    "mentre l'**RFD** è lo **scatto da 0 a 100**. Quando fai un lancio in parete non hai tempo di stringere con calma: hai circa "
+                    "**un decimo di secondo (0,1 s)** per aggrapparti prima di cadere. Più **kg** (e **% del tuo peso**) riesci a mettere sulla "
+                    "presa in quel battito di ciglia — e meno **millisecondi (ms)** ci metti ad arrivare al tuo massimo — più riuscirai a tenere i lanci al volo!"
                 )
             else:
                 st.caption("6. Nessun test RFD (Forza Rapida Dita) disponibile nello storico dell'atleta.")
@@ -1223,12 +1251,14 @@ with tab1:
         ('Concentrica', 'Dita Concentrica'), ('Eccentrica', 'Dita Eccentrica'), ('Stese', 'Dita Stese'),
         ('Vertical Pull 120°', 'Isometria Trazione 120°'), ('RFD Dita', 'Forza Esplosiva (RFD)'), ('Critical Force 7:3', 'Critical Force')
     ]
+    fmax_conc_rec = calcola_record_assoluto('Concentrica')["valore"]
     cards_html_spec = []
     for col_db, label in colonne_specifiche:
         info = calcola_record_assoluto(col_db)
         if info["valore"] > 0:
             unita = "kg/s" if "RFD" in col_db else "kg"
-            card = render_card(label, info, unit=unita)
+            fmax_pass = fmax_conc_rec if "RFD" in col_db else None
+            card = render_card(label, info, unit=unita, fmax=fmax_pass)
             if card: cards_html_spec.append(card)
             
     if cards_html_spec: st.markdown(f'<div class="card-container">{"".join(cards_html_spec)}</div>', unsafe_allow_html=True)
@@ -1569,6 +1599,7 @@ with tab4:
         test_sel_ui = col_s1.selectbox("Seleziona Metrica da analizzare:", opzioni_ordinate)
         test_sel = mappa_ui_to_raw[test_sel_ui]
         metrica_selezionata = test_sel
+        is_rfd_sel = "rfd" in metrica_selezionata.lower()
         if metrica_selezionata == "N° Trazioni":
             unita = ""        # Nessuna unità di misura (è solo un numero)
             formato = ".0f"   # Nessun decimale (es. 7 anziché 7.0)
@@ -1581,11 +1612,17 @@ with tab4:
         elif "Sec" in metrica_selezionata or "sec" in metrica_selezionata or "30''" in metrica_selezionata:
             unita = ""
             formato = ".1f"
+        elif is_rfd_sel:
+            unita = " kg/s"
+            formato = ".1f"
         else:
             unita = " kg"
             formato = ".1f"   # Mantiene i decimali per i pesi (es. 27.5 kg)
 
-        modalita = col_s2.radio("Modalità di Visualizzazione:", ["Carico Assoluto (kg)", "Forza Relativa (% BW)"], horizontal=True)
+        if is_rfd_sel:
+            modalita = col_s2.radio("Modalità di Visualizzazione:", ["Assoluto (kg/s)", "Relativo al Peso (BW/s)", "Relativo a Fmax (% Fmax/s)"], horizontal=True)
+        else:
+            modalita = col_s2.radio("Modalità di Visualizzazione:", ["Carico Assoluto (kg)", "Forza Relativa (% BW)"], horizontal=True)
         
         chiave_testo = next((k for k in TESTI_FISIOLOGIA.keys() if k.lower() in test_sel.lower()), None)
         if chiave_testo: st.markdown(f"<div class='bio-info-box'><b>Anatomia e Funzione:</b><br>{TESTI_FISIOLOGIA[chiave_testo].replace(chr(10), '<br>')}</div>", unsafe_allow_html=True)
@@ -1606,10 +1643,39 @@ with tab4:
             unita_plot = " %"
             formato_plot = ".1f"
             unita_misura = "% BW"
+        elif modalita == "Relativo al Peso (BW/s)":
+            unita_plot = " BW/s"
+            formato_plot = ".2f"
+            unita_misura = "BW/s"
+        elif modalita == "Relativo a Fmax (% Fmax/s)":
+            unita_plot = "% Fmax/s"
+            formato_plot = ".0f"
+            unita_misura = "% Fmax/s"
+        elif is_rfd_sel:
+            unita_plot = unita
+            formato_plot = formato
+            unita_misura = "kg/s"
         else:
             unita_plot = unita
             formato_plot = formato
             unita_misura = f"Forza ({unita.strip()})" if unita.strip() else metrica_selezionata
+
+        def trova_serie_fmax_plot(col_target, df_src):
+            col_l = col_target.lower()
+            lato = "dx" if "dx" in col_l else ("sx" if "sx" in col_l else None)
+            if "pull" in col_l:
+                cands = [c for c in df_src.columns if "vertical pull 120" in c.lower()]
+            else:
+                cands = [c for c in df_src.columns if "concentrica" in c.lower()]
+            if lato:
+                cands_lato = [c for c in cands if lato in c.lower()]
+                if cands_lato:
+                    cands = cands_lato
+            if not cands:
+                return None
+            df_f = df_src[cands].apply(lambda s: pd.to_numeric(s.astype(str).str.replace(',', '.'), errors='coerce'))
+            serie = df_f.max(axis=1)
+            return serie.where(serie > 0).ffill().bfill()
 
         def plot_linea_plotly(col_nome, colore, label):
             df_plot = df_atleta.dropna(subset=['Data', col_nome]).copy()
@@ -1618,11 +1684,28 @@ with tab4:
                 if modalita == "Forza Relativa (% BW)" and metrica_selezionata not in ["N° Trazioni", "Trazione Isometria 90°"] and 'Peso Corporeo' in df_plot.columns:
                     pesi = pd.to_numeric(df_plot['Peso Corporeo'].astype(str).str.replace(',', '.'), errors='coerce')
                     y_vals = (y_vals / pesi) * 100
+                elif modalita == "Relativo al Peso (BW/s)" and 'Peso Corporeo' in df_atleta.columns:
+                    pesi_full = pd.to_numeric(df_atleta['Peso Corporeo'].astype(str).str.replace(',', '.'), errors='coerce')
+                    pesi_full = pesi_full.where(pesi_full > 0).ffill().bfill()
+                    pesi = pesi_full.loc[df_plot.index]
+                    y_vals = y_vals / pesi
+                elif modalita == "Relativo a Fmax (% Fmax/s)":
+                    fmax_full = trova_serie_fmax_plot(col_nome, df_atleta)
+                    if fmax_full is not None:
+                        fmax_plot = fmax_full.loc[df_plot.index]
+                        y_vals = (y_vals / fmax_plot) * 100
+                    else:
+                        y_vals = pd.Series(np.nan, index=df_plot.index)
+
                 if metrica_selezionata == "N° Trazioni":
                     # Forza il formato a zero decimali senza scritte aggiuntive
                     etichette_grafico = [f"{v:.0f}" if pd.notna(v) else "" for v in y_vals]
                 elif modalita == "Forza Relativa (% BW)":
                     etichette_grafico = [f"{v:.1f} %" if pd.notna(v) else "" for v in y_vals]
+                elif modalita == "Relativo al Peso (BW/s)":
+                    etichette_grafico = [f"{v:.2f} BW/s" if pd.notna(v) else "" for v in y_vals]
+                elif modalita == "Relativo a Fmax (% Fmax/s)":
+                    etichette_grafico = [f"{v:.0f}% Fmax/s" if pd.notna(v) else "" for v in y_vals]
                 else:
                     # Forza il formato a 1 decimale con i kg (o unità corrente)
                     etichette_grafico = [f"{v:.1f}{unita}" if pd.notna(v) else "" for v in y_vals]
@@ -1800,12 +1883,25 @@ with tab5:
                 if max_conc >= max_ecc * 0.95: st.error("**ALLARME STRUTTURALE:** La forza attiva è vicina o supera la tolleranza passiva.")
                 else: st.success("Margine di sicurezza strutturale nella norma.")
 
-        st.markdown("#### 3. Zavorra Inerziale vs Forza Erogata")
-        st.markdown("<div class='coach-tip'><b>Rapporto Peso/Potenza:</b> Questa visualizzazione a doppio asse è cruciale. Se la linea verde (Forza) sale, ma sale anche la linea rossa (Peso Corporeo), potresti non sentire reali benefici su roccia. Il miglioramento ideale vede la linea verde salire mentre la rossa resta stabile o scende leggermente.</div>", unsafe_allow_html=True)
-        col_pull_fz = 'Pull-Up 1RM Calcolata' if 'Pull-Up 1RM Calcolata' in df_bio.columns else ('Pull-Up 1RM Reale' if 'Pull-Up 1RM Reale' in df_bio.columns else None)
+        col_pull_fz = None
+        etichetta_forza = ""
+        sottotitolo_forza = ""
+
+        if 'Pull-Up 1RM Calcolata' in df_atleta.columns and pd.to_numeric(df_atleta['Pull-Up 1RM Calcolata'].astype(str).str.replace(',', '.'), errors='coerce').dropna().gt(0).any():
+            col_pull_fz = 'Pull-Up 1RM Calcolata'
+            etichetta_forza = 'Pull-Up 1RM Stimata — Zavorra (kg)'
+            sottotitolo_forza = 'Calcolata da somma bilaterale Vertical Pull 120°: ((DX + SX) × 0.85) - Peso Corporeo'
+        elif 'Pull-Up 1RM Reale' in df_atleta.columns and pd.to_numeric(df_atleta['Pull-Up 1RM Reale'].astype(str).str.replace(',', '.'), errors='coerce').dropna().gt(0).any():
+            col_pull_fz = 'Pull-Up 1RM Reale'
+            etichetta_forza = 'Pull-Up 1RM Reale — Zavorra (kg)'
+            sottotitolo_forza = 'Dato inserito manualmente dal test 1RM zavorrato'
+
         if col_pull_fz:
             df_fz = df_bio.dropna(subset=['Data', col_pull_fz]).copy()
             if not df_fz.empty:
+                st.markdown(f"#### 3. Peso Corporeo vs {etichetta_forza}")
+                st.caption(f"📌 Fonte dati linea verde: {sottotitolo_forza}")
+                st.markdown("<div class='coach-tip'><b>Rapporto Peso/Potenza:</b> Questa visualizzazione a doppio asse è cruciale. Se la linea verde (Forza) sale, ma sale anche la linea rossa (Peso Corporeo), potresti non sentire reali benefici su roccia. Il miglioramento ideale vede la linea verde salire mentre la rossa resta stabile o scende leggermente.</div>", unsafe_allow_html=True)
                 s_fz = pd.to_numeric(df_fz[col_pull_fz].astype(str).str.replace(',', '.'), errors='coerce')
                 fig_fz = make_subplots(specs=[[{"secondary_y": True}]])
                 fig_fz.add_trace(
@@ -1813,10 +1909,10 @@ with tab5:
                         x=df_fz['Data'],
                         y=s_fz,
                         mode='lines+markers',
-                        name='Forza Erogata (kg)',
+                        name=etichetta_forza,
                         line=dict(color='#10b981', width=2.5),
                         marker=dict(size=7),
-                        hovertemplate="<b>%{x|%d/%m/%Y}</b><br>Forza: %{y:.1f} kg<extra></extra>"
+                        hovertemplate=f"<b>%{{x|%d/%m/%Y}}</b><br>{etichetta_forza}: %{{y:.1f}} kg<extra></extra>"
                     ),
                     secondary_y=False
                 )
@@ -1827,12 +1923,13 @@ with tab5:
                         y=df_bw_fz['Peso Corporeo'], 
                         name='Peso Corporeo', 
                         mode='lines', 
-                        line=dict(color='#ef4444', width=2, dash='dot')
+                        line=dict(color='#ef4444', width=2, dash='dot'),
+                        hovertemplate="<b>%{x|%d/%m/%Y}</b><br>Peso Corporeo: %{y:.1f} kg<extra></extra>"
                     ),
                     secondary_y=True
                 )
                 fig_fz.update_layout(
-                    title="Zavorra Inerziale vs Forza Erogata",
+                    title=f"Peso Corporeo vs {etichetta_forza}",
                     dragmode=False,
                     xaxis=dict(
                         title=dict(text="Data"),
@@ -1850,6 +1947,6 @@ with tab5:
                 )
                 fig_fz.update_xaxes(fixedrange=True)
                 fig_fz.update_yaxes(fixedrange=True)
-                fig_fz.update_yaxes(title_text="Forza Erogata (kg)", secondary_y=False)
-                fig_fz.update_yaxes(title_text="Peso Corporeo (kg)", showgrid=False, secondary_y=True)
+                fig_fz.update_yaxes(title_text=etichetta_forza, secondary_y=False)
+                fig_fz.update_yaxes(title_text="Peso Corporeo (kg)", tickformat=".1f", showgrid=False, secondary_y=True)
                 st.plotly_chart(fig_fz, use_container_width=True, config={'displayModeBar': False})
