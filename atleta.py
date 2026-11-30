@@ -820,7 +820,7 @@ def render_card(titolo, info, unit="kg", fmax=None):
         return html
     return None
 
-tab1, tab4, tab5 = st.tabs(["Record & Best", "Storico Analitico", "Analisi Avanzata"])
+tab1, tab4, tab5, tab_riepilogo = st.tabs(["Record & Best", "Storico Analitico", "Analisi Avanzata", "Riepilogo Qualità"])
 
 with tab1:
 
@@ -971,57 +971,56 @@ with tab1:
                 f"Trazione 1RM: {formatta_data_breve(data_trazione)}"
             )
 
-            # --- VALUTAZIONE BIOMECCANICA & CLINICA (CHECK SEPARATI) ---
-            st.markdown("##### Valutazione Biomeccanica")
+            # --- VALUTAZIONE BIOMECCANICA (LINGUAGGIO SEMPLICE PER L'ATLETA) ---
+            st.markdown("##### Valutazione del Tuo Profilo (Spiegazione Semplice)")
 
-            # 1. Check Strutturale (Pulegge / Eccentrica vs Concentrica)
+            # 1. Sicurezza Dita e Pulegge (Concentrica vs Eccentrica)
             if val_conc > 0 and val_ecc > 0:
                 ratio_pe = (val_conc / val_ecc) * 100
                 d_info = f"(Concentrica: {formatta_data_breve(data_conc)} | Eccentrica: {formatta_data_breve(data_ecc)})"
                 if val_conc >= (0.95 * val_ecc):
                     st.error(
-                        f"**1. Check Strutturale — Allarme Pulegge & Rischio Connettivale {d_info}:** La forza Concentrica "
-                        f"delle dita ({val_conc:.1f} kg / {perc_conc:.1f}% BW) è al **{ratio_pe:.1f}%** della forza Eccentrica "
-                        f"({val_ecc:.1f} kg / {perc_ecc:.1f}% BW). La forza attiva contrattile sta superando la tolleranza "
-                        f"passiva dei tessuti connettivi: il rischio di lesione alle pulegge (A2/A4) è critico. "
-                        f"Si consiglia di evitare carichi massimali dinamici e inserire isometrie yielding/eccentriche protettive."
+                        f"**1. Sicurezza Dita e Tendini — Attenzione Pulegge {d_info}:** I muscoli delle dita riescono a tirare "
+                        f"({val_conc:.1f} kg / {perc_conc:.1f}% del tuo peso) quasi quanto o più di quello che i tuoi tendini e pulegge "
+                        f"reggono in sicurezza ({val_ecc:.1f} kg / {perc_ecc:.1f}% del tuo peso; rapporto **{ratio_pe:.1f}%**, soglia sicura < 95%). "
+                        f"Evita lanci su tacche piccole e movimenti bruschi: inserisci tenute controllate al trave per rinforzare tendini e pulegge."
                     )
                 else:
                     st.success(
-                        f"**1. Check Strutturale — Integrità Connettivale {d_info}:** Tolleranza passiva sicura. La forza Eccentrica "
-                        f"({val_ecc:.1f} kg / {perc_ecc:.1f}% BW) supera la Concentrica ({val_conc:.1f} kg / {perc_conc:.1f}% BW), "
-                        f"con un rapporto attivo/passivo al **{ratio_pe:.1f}%** (fisiologico se < 95%). Margine di sicurezza pulegge ottimale."
+                        f"**1. Sicurezza Dita e Tendini — Tutto Ok {d_info}:** I tuoi tendini e legamenti hanno un buon margine di sicurezza. "
+                        f"La tenuta passiva ({val_ecc:.1f} kg) è più alta della forza attiva ({val_conc:.1f} kg), rapporto al **{ratio_pe:.1f}%** "
+                        f"(sotto la soglia di rischio del 95%). Puoi allenare la forza in sicurezza."
                     )
             elif val_conc > 0 or val_ecc > 0:
-                st.info("1. Check Strutturale: Rilevata solo una tra forza Concentrica ed Eccentrica nello storico; eseguire entrambi i test per il calcolo del ratio di sicurezza tendinea.")
+                st.info("1. Sicurezza Dita e Tendini: Manca uno dei due test (Concentrica o Eccentrica) per controllare il margine di sicurezza delle tue pulegge.")
 
-            # 2. Check Motore vs Trasmissione (Trazione 1RM vs Dita Concentrica)
+            # 2. Forza Braccia vs Forza Dita (Trazione 1RM vs Dita Concentrica)
             if perc_trazione > 0 and perc_conc > 0:
                 diff_mt = perc_trazione - perc_conc
-                d_info_mt = f"(Trazione: {formatta_data_breve(data_trazione)} | Concentrica: {formatta_data_breve(data_conc)})"
+                d_info_mt = f"(Trazione: {formatta_data_breve(data_trazione)} | Dita: {formatta_data_breve(data_conc)})"
                 if diff_mt > 15.0:
                     st.warning(
-                        f"**2. Check Motore vs Trasmissione — Squilibrio di Potenza {d_info_mt}:** La Trazione 1RM ({perc_trazione:.1f}% BW) supera la forza Concentrica "
-                        f"delle dita ({perc_conc:.1f}% BW) di **{diff_mt:.1f} punti percentuali**. C'è troppa forza di tirata rispetto "
-                        f"alla capacità delle dita di trasmetterla sulle prese. Suggerimento Tecnico: Aumentare i lavori specifici "
-                        f"a secco sulle dita (hangboard / sospensioni) per allineare la tenuta alla potenza del blocco braccia/dorso."
+                        f"**2. Braccia vs Dita — Dita da Rinforzare {d_info_mt}:** Hai tanta forza nelle braccia e nella schiena "
+                        f"({perc_trazione:.1f}% del peso in trazione), ma le dita ({perc_conc:.1f}% del peso) fanno fatica a tenere prese piccole "
+                        f"per sfruttare tutta quella forza (differenza di **{diff_mt:.1f} punti %**). "
+                        f"Consiglio: dedica più spazio a sospensioni al trave per far crescere la forza delle dita."
                     )
                 elif diff_mt < -15.0:
                     st.info(
-                        f"**2. Check Motore vs Trasmissione — Dita Dominanti {d_info_mt}:** La forza delle dita ({perc_conc:.1f}% BW) è dominante "
-                        f"rispetto al motore di tirata ({perc_trazione:.1f}% BW, scarto {abs(diff_mt):.1f}%). È consigliato potenziare il blocco "
-                        f"di trazione e i dorsali per sfruttare appieno la solida tenuta delle prese."
+                        f"**2. Braccia vs Dita — Dita Forti, Braccia da Potenziare {d_info_mt}:** Le tue dita sono molto forti "
+                        f"({perc_conc:.1f}% del peso) rispetto alla forza di trazione delle braccia ({perc_trazione:.1f}% del peso, scarto {abs(diff_mt):.1f}%). "
+                        f"Consiglio: allena di più le trazioni e i bloccaggi per sfruttare al massimo le prese che già riesci a tenere."
                     )
                 else:
                     st.success(
-                        f"**2. Check Motore vs Trasmissione — Bilanciamento Ottimale {d_info_mt}:** Rapporto equilibrato tra motore di tirata "
-                        f"({perc_trazione:.1f}% BW) e trasmissione dita ({perc_conc:.1f}% BW, scarto di soli {abs(diff_mt):.1f}%). "
-                        f"La potenza del tronco viene trasferita con efficienza sulle prese."
+                        f"**2. Braccia vs Dita — Equilibrio Ottimale {d_info_mt}:** Ottima armonia tra forza di trazione ({perc_trazione:.1f}% del peso) "
+                        f"e forza delle dita ({perc_conc:.1f}% del peso, differenza di soli {abs(diff_mt):.1f}%). "
+                        f"La forza di braccia e schiena si trasferisce bene sulle prese."
                     )
             elif perc_trazione > 0 or perc_conc > 0:
-                st.info("2. Check Motore vs Trasmissione: Dati di Trazione 1RM o Concentrica parziali nello storico per il calcolo comparativo.")
+                st.info("2. Braccia vs Dita: Servono sia il test di Trazione 1RM che quello delle Dita (Concentrica) per confrontare braccia e dita.")
 
-            # 3. Check Metabolico (Endurance 30s Forza Media vs Dita Concentrica)
+            # 3. Resistenza Breve 30s (Endurance 30s Forza Media vs Dita Concentrica)
             if endurance_dx > 0 and endurance_sx > 0:
                 asimmetria_metabolica = abs(endurance_dx - endurance_sx) / max(endurance_dx, endurance_sx) * 100
             else:
@@ -1029,68 +1028,63 @@ with tab1:
 
             if perc_end > 0 and perc_conc > 0:
                 ratio_end = (perc_end / perc_conc) * 100
-                d_info_end = f"(Endurance Forza Media: {formatta_data_breve(data_end)} | Concentrica: {formatta_data_breve(data_conc)})"
+                d_info_end = f"(Resistenza 30s: {formatta_data_breve(data_end)} | Forza Dita: {formatta_data_breve(data_conc)})"
                 if asimmetria_metabolica > 15:
                     st.warning(
-                        f"⚠️ **3. Check Metabolico {d_info_end}:** Attenzione: Asimmetria Metabolica del {asimmetria_metabolica:.1f}% "
-                        f"(DX: {endurance_dx:.1f} kg | SX: {endurance_sx:.1f} kg). Il lato migliore esprime un'ottima resistenza, "
-                        f"ma il lato debole cede prematuramente. È richiesto lavoro compensativo unilaterale."
+                        f"⚠️ **3. Resistenza Breve (30s) {d_info_end}:** Un braccio si stanca molto prima dell'altro "
+                        f"(differenza del {asimmetria_metabolica:.1f}% — DX: {endurance_dx:.1f} kg | SX: {endurance_sx:.1f} kg). "
+                        f"Allena il braccio più debole con qualche serie mirata per pareggiare la tenuta."
                     )
                 elif perc_end < (0.50 * perc_conc):
                     st.warning(
-                        f"**3. Check Metabolico — Crollo Capacità Lattacida/Endurance {d_info_end}:** A fronte di una buona forza massima delle dita "
-                        f"({perc_conc:.1f}% BW), si osserva una caduta marcata della curva nei test di 30 secondi "
-                        f"(Endurance 30s (Forza Media) a **{perc_end:.1f}% BW**, pari al **{ratio_end:.1f}%** della concentrica). "
-                        f"L'atleta esaurisce precocemente le scorte glicolitiche locali sulle prese; inserire blocchi di ripetizioni sub-massimali e capacità lattacida specifica."
+                        f"**3. Resistenza Breve (30s) — Cala in Fretta {d_info_end}:** Nei 30 secondi di sforzo continuo riesci a tenere solo il "
+                        f"**{ratio_end:.1f}%** della tua forza massima ({perc_end:.1f}% del peso contro {perc_conc:.1f}%). "
+                        f"In parete significa che sui passi intensi ti stanchi velocemente. Inserisci serie ripetute su prese medie per aumentare la tenuta."
                     )
                 elif perc_end >= (0.70 * perc_conc):
                     st.success(
-                        f"**3. Check Metabolico — Ottima Resistenza Locale {d_info_end}:** L'atleta mantiene un'alta percentuale di espressione di forza "
-                        f"(Endurance 30s (Forza Media) a **{perc_end:.1f}% BW**, pari al **{ratio_end:.1f}%** della concentrica) anche in regime di accumulo lattacido (Test 30s). "
-                        f"L'atleta è bilanciato su entrambi gli arti."
+                        f"**3. Resistenza Breve (30s) — Ottima Tenuta {d_info_end}:** Nei 30 secondi mantieni ben il **{ratio_end:.1f}%** "
+                        f"della tua forza massima ({perc_end:.1f}% del peso) con entrambi i lati ben equilibrati. Ottima capacità di reggere sezioni dure!"
                     )
                 else:
                     st.info(
-                        f"**3. Check Metabolico — Resistenza Intermedia {d_info_end}:** L'Endurance 30s (Forza Media) si attesta a **{perc_end:.1f}% BW** "
-                        f"(pari al **{ratio_end:.1f}%** del massimale concentrico). Capacità anaerobica nella norma, con margini di progressione sulla capillarizzazione locale."
+                        f"**3. Resistenza Breve (30s) — Nella Norma {d_info_end}:** Mantieni il **{ratio_end:.1f}%** della tua forza massima "
+                        f"({perc_end:.1f}% del peso) per 30 secondi. Livello discreto, con buon margine di miglioramento."
                     )
             elif perc_end > 0:
                 if asimmetria_metabolica > 15:
                     st.warning(
-                        f"⚠️ **3. Check Metabolico (test: {formatta_data_breve(data_end)}):** Attenzione: Asimmetria Metabolica del {asimmetria_metabolica:.1f}% "
-                        f"(DX: {endurance_dx:.1f} kg | SX: {endurance_sx:.1f} kg). Il lato migliore esprime un'ottima resistenza, "
-                        f"ma il lato debole cede prematuramente. È richiesto lavoro compensativo unilaterale."
+                        f"⚠️ **3. Resistenza Breve (30s) (test: {formatta_data_breve(data_end)}):** Differenza importante tra i due lati "
+                        f"({asimmetria_metabolica:.1f}% — DX: {endurance_dx:.1f} kg | SX: {endurance_sx:.1f} kg). Serve lavoro mirato sul lato più debole."
                     )
                 else:
-                    st.info(f"3. Check Metabolico: Endurance 30s (Forza Media) registrata a {perc_end:.1f}% BW ({val_end:.1f} kg, test: {formatta_data_breve(data_end)}). Eseguire il test di Concentrica per calcolare la percentuale di decadimento.")
+                    st.info(f"3. Resistenza Breve (30s): Media registrata a {perc_end:.1f}% del peso ({val_end:.1f} kg, test: {formatta_data_breve(data_end)}). Fai anche il test di Forza Concentrica per vedere quanta forza riesci a mantenere.")
             else:
-                st.caption("3. Check Metabolico: Nessun test Endurance 30s (Forza Media) registrato nello storico dell'atleta.")
+                st.caption("3. Resistenza Breve (30s): Nessun test Endurance 30s registrato finora.")
 
-            # 4. Check Equilibrio Stile di Presa (Mezza Crimpatura vs Stese)
+            # 4. Equilibrio Tipo di Presa (Dita Stese vs Semiarcuata Concentrica)
             if stese_picco > 0 and val_conc > 0:
                 ratio_presa = (stese_picco / val_conc) * 100
-                d_info_presa = f"(Stese: {formatta_data_breve(d_stese)} | Concentrica: {formatta_data_breve(data_conc)})"
+                d_info_presa = f"(Dita Stese: {formatta_data_breve(d_stese)} | Concentrica Semiarcuata: {formatta_data_breve(data_conc)})"
                 if ratio_presa >= 85.0:
                     st.success(
-                        f"**4. Equilibrio Stile di Presa — Bilanciamento Fisiologico Ottimale {d_info_presa}:** "
-                        f"(Stese: {stese_picco:.1f} kg | Concentrica: {val_conc:.1f} kg). "
-                        f"La forza a dita stese è il **{ratio_presa:.1f}%** della mezza crimpatura. "
-                        f"Ottimo equilibrio tra flessore profondo (FDP) e superficiale (FDS), rischio infortuni ridotto."
+                        f"**4. Equilibrio Tipo di Presa — Ben Bilanciato {d_info_presa}:** "
+                        f"A dita stese tiri **{stese_picco:.1f} kg**, cioè il **{ratio_presa:.1f}%** della semiarcuata concentrica ({val_conc:.1f} kg). "
+                        f"Sei forte sia sulle tacche in semiarcuata che sulle prese aperte/svase, riducendo il rischio di fastidi alle dita."
                     )
                 else:
                     st.warning(
-                        f"**4. Equilibrio Stile di Presa — Dominanza Mezza Crimpatura {d_info_presa}:** "
-                        f"(Stese: {stese_picco:.1f} kg | Concentrica: {val_conc:.1f} kg). "
-                        f"La forza a dita stese è solo il **{ratio_presa:.1f}%** della mezza crimpatura (target > 85%). "
-                        f"L'atleta è iper-specializzato sull'ingaggio del pollice/lumbricali. "
-                        f"Si consiglia di integrare sospensioni a dita stese (drag) per rinforzare il Flessore Profondo (FDP) e scaricare le pulegge A2/A4."
+                        f"**4. Equilibrio Tipo di Presa — Prevalenza Semiarcuata {d_info_presa}:** "
+                        f"A dita stese tiri **{stese_picco:.1f} kg**, cioè solo il **{ratio_presa:.1f}%** della semiarcuata concentrica ({val_conc:.1f} kg, obiettivo > 85%). "
+                        f"Sei molto più forte in semiarcuata rispetto a quando tieni le dita stese. "
+                        f"Allena di più le sospensioni a dita stese (presa aperta): ti aiuterà sugli svasi e proteggerà le pulegge delle dita."
                     )
             elif stese_picco > 0 or val_conc > 0:
-                st.info("4. Equilibrio Stile di Presa: Rilevato solo uno tra i test di Dita Concentrica e Dita Stese; eseguire entrambi i test per valutare il bilanciamento FDP/FDS.")
+                st.info("4. Equilibrio Tipo di Presa: Manca uno tra il test Dita Concentrica (Semiarcuata) e Dita Stese (Aperta) per il confronto.")
             else:
-                st.caption("4. Equilibrio Stile di Presa: Nessun dato per Dita Concentrica e Stese nello storico.")
+                st.caption("4. Equilibrio Tipo di Presa: Nessun dato disponibile per Dita Stese e Concentrica Semiarcuata.")
 
-            # 5. Check Sistema Aerobico (Critical Force vs Dita Concentrica)
+            # 5. Resistenza sulle Vie Lunghe / Recupero (Critical Force vs Dita Concentrica)
             if cf_dx > 0 and cf_sx > 0:
                 asimmetria_cf = abs(cf_dx - cf_sx) / max(cf_dx, cf_sx) * 100
             else:
@@ -1101,25 +1095,20 @@ with tab1:
                 d_info_cf = f"(Critical Force: {formatta_data_breve(data_cf)} | Concentrica: {formatta_data_breve(data_conc)})"
                 if asimmetria_cf > 15:
                     st.warning(
-                        f"⚠️ **5. Check Sistema Aerobico {d_info_cf}:** Attenzione: Asimmetria Metabolica del {asimmetria_cf:.1f}% "
-                        f"(Critical Force 7:3 — DX: {cf_dx:.1f} kg | SX: {cf_sx:.1f} kg). Il lato migliore esprime un'ottima resistenza, "
-                        f"ma il lato debole cede prematuramente. È richiesto lavoro compensativo unilaterale."
+                        f"⚠️ **5. Resistenza Lunga & Recupero {d_info_cf}:** Un avambraccio recupera peggio dell'altro "
+                        f"(differenza del {asimmetria_cf:.1f}% nel test 7:3 — DX: {cf_dx:.1f} kg | SX: {cf_sx:.1f} kg). Dedica qualche serie extra al lato più debole."
                     )
                 elif ratio_cf >= 45.0:
                     st.success(
-                        f"**5. Check Sistema Aerobico — Efficienza Ossidativa Ottimale / Ottima Resistenza Locale {d_info_cf}:** "
-                        f"(Critical Force: {val_cf:.1f} kg | Concentrica: {val_conc:.1f} kg). "
-                        f"La Critical Force è al **{ratio_cf:.1f}%** della forza massima. "
-                        f"L'atleta ha un'eccellente capillarizzazione locale e smaltimento del lattato, ideale per le vie lunghe di continuità. "
-                        f"L'atleta è bilanciato su entrambi gli arti."
+                        f"**5. Resistenza Lunga & Recupero — Ottimo Motore Aerobico {d_info_cf}:** "
+                        f"Nel test ripetuto (7:3) sostieni il **{ratio_cf:.1f}%** della tua forza massima ({val_cf:.1f} kg su {val_conc:.1f} kg). "
+                        f"I tuoi avambracci recuperano molto bene mentre scali: un grande vantaggio sulle vie lunghe!"
                     )
                 else:
                     st.info(
-                        f"**5. Check Sistema Aerobico — Carenza Ossidativa / Rischio Ghisa {d_info_cf}:** "
-                        f"(Critical Force: {val_cf:.1f} kg | Concentrica: {val_conc:.1f} kg). "
-                        f"La Critical Force è solo al **{ratio_cf:.1f}%** della forza massima (target > 45%). "
-                        f"L'avambraccio si affida troppo al sistema anaerobico. È consigliato inserire allenamenti ARC "
-                        f"(Aerobic Restoration and Capillarity) e continuità a bassa intensità per migliorare il recupero in via."
+                        f"**5. Resistenza Lunga & Recupero — Margini di Miglioramento {d_info_cf}:** "
+                        f"Nel test ripetuto (7:3) sostieni il **{ratio_cf:.1f}%** della tua forza massima ({val_cf:.1f} kg su {val_conc:.1f} kg; obiettivo > 45%). "
+                        f"Gli avambracci tendono ad accumulare fatica ('ghisa'). Fai più arrampicata continua su gradi facili senza arrivare al cedimento per insegnare alle dita a recuperare in parete."
                     )
                 st.info(
                     "💡 **Cosa significa questo dato?** L'Indice Aerobico confronta la tua Resistenza (test 7:3) con la tua Forza Pura (Forza Concentrica). "
@@ -1129,14 +1118,13 @@ with tab1:
             elif val_cf > 0 or val_conc > 0:
                 if val_cf > 0 and asimmetria_cf > 15:
                     st.warning(
-                        f"⚠️ **5. Check Sistema Aerobico (test: {formatta_data_breve(data_cf)}):** Attenzione: Asimmetria Metabolica del {asimmetria_cf:.1f}% "
-                        f"(Critical Force 7:3 — DX: {cf_dx:.1f} kg | SX: {cf_sx:.1f} kg). Il lato migliore esprime un'ottima resistenza, "
-                        f"ma il lato debole cede prematuramente. È richiesto lavoro compensativo unilaterale."
+                        f"⚠️ **5. Resistenza Lunga & Recupero (test: {formatta_data_breve(data_cf)}):** Differenza importante tra i due lati "
+                        f"({asimmetria_cf:.1f}% — DX: {cf_dx:.1f} kg | SX: {cf_sx:.1f} kg). Serve lavoro mirato sul lato più debole."
                     )
                 else:
-                    st.info("5. Check Sistema Aerobico: Rilevato solo uno tra i test di Critical Force e Dita Concentrica; eseguire entrambi i test per il calcolo del ratio aerobico.")
+                    st.info("5. Resistenza Lunga & Recupero: Servono entrambi i test (Critical Force 7:3 e Dita Concentrica) per calcolare il livello di recupero.")
             else:
-                st.caption("5. Check Sistema Aerobico: Nessun dato per Critical Force e Dita Concentrica nello storico.")
+                st.caption("5. Resistenza Lunga & Recupero: Nessun test Critical Force 7:3 registrato finora.")
 
             # --- 6. ANALISI RFD (VALORE ASSOLUTO, /BW E /FMAX) ---
             cols_rfd = [c for c in df_atleta.columns if "rfd" in c.lower() and "dita" in c.lower()]
@@ -1177,17 +1165,17 @@ with tab1:
                 tempo_max_ms = (val_conc / rfd_picco) * 1000 if (val_conc and val_conc > 0) else None
 
                 if rfd_picco >= 180:
-                    badge_rfd = "Elevata (Élite)"
-                    diagnosi_rfd = "Reclutamento neuro-muscolare istantaneo: eccellente capacità di trattenere prese dinamiche e lanci al volo."
+                    badge_rfd = "Esplosività Top (Élite)"
+                    diagnosi_rfd = "Attivi la forza delle dita in un istante: grandissima capacità di fermare prese dinamiche e lanci al volo."
                 elif rfd_picco >= 120:
-                    badge_rfd = "Buona (Avanzato)"
-                    diagnosi_rfd = "Buona reattività neurale: l'atleta esprime forza di contatto sufficiente sulla maggior parte dei movimenti balistici."
+                    badge_rfd = "Buona Esplosività (Avanzato)"
+                    diagnosi_rfd = "Buona velocità di attivazione: riesci a chiudere bene la presa sulla maggior parte dei movimenti dinamici."
                 else:
-                    badge_rfd = "Latenza di Reclutamento (Motore Diesel)"
-                    diagnosi_rfd = "La forza massimale sale troppo lentamente: inserire lavori specifici di esplosività neurale (overcoming isometrics / campus)."
+                    badge_rfd = "Partenza Lenta (Motore Diesel)"
+                    diagnosi_rfd = "Hai forza nelle dita, ma ci metti un po' troppo tempo a tirarla fuori al volo: inserisci lavori rapidi ed esplosivi al trave o al campus per diventare più veloce a prendere la presa."
 
                 st.markdown("---")
-                st.markdown("##### 6. Riquadro Dedicato: Valori RFD & Contact Strength")
+                st.markdown("##### 6. Esplosività delle Dita (Velocità di Presa - RFD)")
                 col_rfd1, col_rfd2, col_rfd3 = st.columns(3)
                 with col_rfd1:
                     delta_lati = f"DX: {dx_01s:.1f} | SX: {sx_01s:.1f} kg" if (dx_01s > 0 and sx_01s > 0) else None
@@ -1218,7 +1206,7 @@ with tab1:
                     gap_rfd = (abs(rfd_dx_val - rfd_sx_val) / rfd_picco) * 100
                     ld_rfd = "DX" if rfd_dx_val < rfd_sx_val else "SX"
                     if gap_rfd > 15.0:
-                        asim_rfd_txt = f" <br><b>Asimmetria Esplosiva:</b> {gap_rfd:.1f}% (lato debole: {ld_rfd}) — deficit di coordinazione neurale sull'arto debole."
+                        asim_rfd_txt = f" <br>⚠️ <b>Differenza tra i due lati:</b> {gap_rfd:.1f}% (lato più lento: {ld_rfd}) — allena un po' di più la reattività sulla mano {ld_rfd}."
 
                 txt_dettagli = f" — <b>{perc_bw_01s:.0f}% del tuo peso</b>" if perc_bw_01s is not None else ""
                 if tempo_max_ms is not None:
@@ -1863,8 +1851,8 @@ with tab5:
                 fig_mvst.update_yaxes(fixedrange=True, gridcolor='rgba(0,0,0,0.08)')
                 st.plotly_chart(fig_mvst, use_container_width=True, config={'displayModeBar': False})
         
-        st.markdown("#### 2. Prevenzione Infortuni Strutturali")
-        st.markdown("<div class='coach-tip'><b>Alert Clinico:</b> La forza Eccentrica (passiva) rappresenta il 'freno a mano' e la tolleranza limite dei tuoi tendini e pulegge. Se la forza Concentrica (il 'motore' attivo) la supera (o arriva al 95%), l'infortunio è statisticamente molto vicino. In tal caso, si scala il carico e si prescrivono isometrie Yielding per rinforzare i tessuti connettivi.</div>", unsafe_allow_html=True)
+        st.markdown("#### 2. Sicurezza Strutturale (Dita & Pulegge)")
+        st.markdown("<div class='coach-tip'><b>Come leggere questo dato:</b> La forza <b>Eccentrica</b> (tenuta passiva) è il limite di sicurezza dei tuoi tendini e pulegge. Se la forza <b>Concentrica</b> (quello che tiri attivamente) si avvicina al 95% dell'eccentrica, le pulegge sono molto sollecitate: meglio evitare movimenti bruschi e lavorare con tenute controllate.</div>", unsafe_allow_html=True)
         if 'Concentrica DX' in df_bio.columns and 'Eccentrica DX' in df_bio.columns:
             df_inf = df_bio.dropna(subset=['Concentrica DX', 'Concentrica SX', 'Eccentrica DX', 'Eccentrica SX']).copy()
             if not df_inf.empty:
@@ -1878,10 +1866,68 @@ with tab5:
                 
                 c1, c2 = st.columns(2)
                 c1.metric("Max Concentrica (Attiva)", f"{max_conc:.1f} kg")
-                c2.metric("Max Eccentrica (Passiva)", f"{max_ecc:.1f} kg")
+                c2.metric("Max Eccentrica (Tenuta Limite)", f"{max_ecc:.1f} kg")
                 
-                if max_conc >= max_ecc * 0.95: st.error("**ALLARME STRUTTURALE:** La forza attiva è vicina o supera la tolleranza passiva.")
-                else: st.success("Margine di sicurezza strutturale nella norma.")
+                if max_conc >= max_ecc * 0.95: st.error("**ATTENZIONE PULEGGE:** La forza attiva è vicina o supera la tenuta limite dei tendini. Riduci i carichi esplosivi e inserisci isometrie controllate.")
+                else: st.success("Margine di sicurezza dei tendini nella norma.")
+
+        def render_grafico_peso_vs_forza(df_src, serie_forza, serie_date, etichetta_forza, titolo_sezione, sottotitolo_forza, tip_html):
+            """Grafico a doppio asse Peso Corporeo (rosso) vs Forza (verde)."""
+            df_tmp = pd.DataFrame({'Data': serie_date, 'Forza': serie_forza}).dropna(subset=['Data', 'Forza'])
+            df_tmp = df_tmp[df_tmp['Forza'] > 0]
+            if df_tmp.empty:
+                return
+            st.markdown(titolo_sezione)
+            st.caption(f"📌 Fonte dati linea verde: {sottotitolo_forza}")
+            st.markdown(f"<div class='coach-tip'>{tip_html}</div>", unsafe_allow_html=True)
+            fig_fz = make_subplots(specs=[[{"secondary_y": True}]])
+            fig_fz.add_trace(
+                go.Scatter(
+                    x=df_tmp['Data'],
+                    y=df_tmp['Forza'],
+                    mode='lines+markers',
+                    name=etichetta_forza,
+                    line=dict(color='#10b981', width=2.5),
+                    marker=dict(size=7),
+                    hovertemplate=f"<b>%{{x|%d/%m/%Y}}</b><br>{etichetta_forza}: %{{y:.1f}} kg<extra></extra>"
+                ),
+                secondary_y=False
+            )
+            df_bw_fz = df_src.dropna(subset=['Data', 'Peso Corporeo']).copy()
+            s_bw_fz = pd.to_numeric(df_bw_fz['Peso Corporeo'].astype(str).str.replace(',', '.'), errors='coerce')
+            fig_fz.add_trace(
+                go.Scatter(
+                    x=df_bw_fz['Data'],
+                    y=s_bw_fz,
+                    name='Peso Corporeo',
+                    mode='lines',
+                    line=dict(color='#ef4444', width=2, dash='dot'),
+                    hovertemplate="<b>%{x|%d/%m/%Y}</b><br>Peso Corporeo: %{y:.1f} kg<extra></extra>"
+                ),
+                secondary_y=True
+            )
+            fig_fz.update_layout(
+                title=f"Peso Corporeo vs {etichetta_forza}",
+                dragmode=False,
+                xaxis=dict(
+                    title=dict(text="Data"),
+                    type='date',
+                    tickformat='%d/%m/%Y',
+                    hoverformat='%d/%m/%Y',
+                    fixedrange=True,
+                    gridcolor='rgba(0,0,0,0.08)'
+                ),
+                hovermode='x unified',
+                template='plotly_white',
+                height=400 if dim_grafico == "Standard (Grande)" else 300,
+                margin=dict(l=40, r=40, t=50, b=40),
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
+            )
+            fig_fz.update_xaxes(fixedrange=True)
+            fig_fz.update_yaxes(fixedrange=True)
+            fig_fz.update_yaxes(title_text=etichetta_forza, secondary_y=False)
+            fig_fz.update_yaxes(title_text="Peso Corporeo (kg)", tickformat=".1f", showgrid=False, secondary_y=True)
+            st.plotly_chart(fig_fz, use_container_width=True, config={'displayModeBar': False})
 
         col_pull_fz = None
         etichetta_forza = ""
@@ -1899,54 +1945,239 @@ with tab5:
         if col_pull_fz:
             df_fz = df_bio.dropna(subset=['Data', col_pull_fz]).copy()
             if not df_fz.empty:
-                st.markdown(f"#### 3. Peso Corporeo vs {etichetta_forza}")
-                st.caption(f"📌 Fonte dati linea verde: {sottotitolo_forza}")
-                st.markdown("<div class='coach-tip'><b>Rapporto Peso/Potenza:</b> Questa visualizzazione a doppio asse è cruciale. Se la linea verde (Forza) sale, ma sale anche la linea rossa (Peso Corporeo), potresti non sentire reali benefici su roccia. Il miglioramento ideale vede la linea verde salire mentre la rossa resta stabile o scende leggermente.</div>", unsafe_allow_html=True)
                 s_fz = pd.to_numeric(df_fz[col_pull_fz].astype(str).str.replace(',', '.'), errors='coerce')
-                fig_fz = make_subplots(specs=[[{"secondary_y": True}]])
-                fig_fz.add_trace(
-                    go.Scatter(
-                        x=df_fz['Data'],
-                        y=s_fz,
-                        mode='lines+markers',
-                        name=etichetta_forza,
-                        line=dict(color='#10b981', width=2.5),
-                        marker=dict(size=7),
-                        hovertemplate=f"<b>%{{x|%d/%m/%Y}}</b><br>{etichetta_forza}: %{{y:.1f}} kg<extra></extra>"
-                    ),
-                    secondary_y=False
+                render_grafico_peso_vs_forza(
+                    df_atleta,
+                    s_fz,
+                    df_fz['Data'],
+                    etichetta_forza,
+                    f"#### 3. Peso Corporeo vs {etichetta_forza}",
+                    sottotitolo_forza,
+                    "<b>Rapporto Peso/Potenza (Trazione):</b> Se la linea verde (Forza) sale mentre la rossa (Peso) resta stabile o scende leggermente, stai diventando più leggero ed efficace in parete."
                 )
-                df_bw_fz = df_atleta.dropna(subset=['Data', 'Peso Corporeo'])
-                fig_fz.add_trace(
-                    go.Scatter(
-                        x=df_bw_fz['Data'], 
-                        y=df_bw_fz['Peso Corporeo'], 
-                        name='Peso Corporeo', 
-                        mode='lines', 
-                        line=dict(color='#ef4444', width=2, dash='dot'),
-                        hovertemplate="<b>%{x|%d/%m/%Y}</b><br>Peso Corporeo: %{y:.1f} kg<extra></extra>"
-                    ),
-                    secondary_y=True
-                )
-                fig_fz.update_layout(
-                    title=f"Peso Corporeo vs {etichetta_forza}",
-                    dragmode=False,
-                    xaxis=dict(
-                        title=dict(text="Data"),
-                        type='date',
-                        tickformat='%d/%m/%Y',
-                        hoverformat='%d/%m/%Y',
-                        fixedrange=True,
-                        gridcolor='rgba(0,0,0,0.08)'
-                    ),
-                    hovermode='x unified',
-                    template='plotly_white',
-                    height=400 if dim_grafico == "Standard (Grande)" else 300,
-                    margin=dict(l=40, r=40, t=50, b=40),
-                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
-                )
-                fig_fz.update_xaxes(fixedrange=True)
-                fig_fz.update_yaxes(fixedrange=True)
-                fig_fz.update_yaxes(title_text=etichetta_forza, secondary_y=False)
-                fig_fz.update_yaxes(title_text="Peso Corporeo (kg)", tickformat=".1f", showgrid=False, secondary_y=True)
-                st.plotly_chart(fig_fz, use_container_width=True, config={'displayModeBar': False})
+
+        # 4. Peso Corporeo vs Forza Massima Dita (Concentrica Max)
+        cols_dita_conc = [c for c in ['Concentrica DX', 'Concentrica SX'] if c in df_bio.columns]
+        if cols_dita_conc:
+            df_dita_fz = df_bio.dropna(subset=['Data']).copy()
+            s_dita_max = df_dita_fz[cols_dita_conc].apply(
+                lambda col: pd.to_numeric(col.astype(str).str.replace(',', '.'), errors='coerce')
+            ).max(axis=1)
+            render_grafico_peso_vs_forza(
+                df_atleta,
+                s_dita_max,
+                df_dita_fz['Data'],
+                "Forza Dita Concentrica Max (kg)",
+                "#### 4. Peso Corporeo vs Forza Dita Concentrica Max (kg)",
+                "Picco massimo per seduta tra mano Destra (DX) e Sinistra (SX) in mezza crimpatura",
+                "<b>Rapporto Peso/Forza Dita:</b> Confronta l'andamento della forza delle dita (linea verde) con il tuo peso corporeo (linea rossa). Quando la forza dita cresce rispetto al peso, le tacche piccole diventano subito più facili."
+            )
+
+with tab_riepilogo:
+    st.markdown("### Riepilogo Generale delle Tue Qualità")
+    st.caption("Una fotografia semplice e completa di come stai andando in tutte le capacità dell'arrampicata: punti di forza e su cosa concentrarti nei prossimi allenamenti.")
+
+    def _ultimo_test_riepilogo(colonne):
+        cols_ok = [c for c in colonne if c in df_atleta.columns]
+        if not cols_ok:
+            return 0.0, None
+        df_num = df_atleta[cols_ok].apply(lambda col: pd.to_numeric(col.astype(str).str.replace(',', '.'), errors='coerce'))
+        max_r = df_num.max(axis=1)
+        valide = df_atleta[max_r > 0]
+        if valide.empty:
+            return 0.0, None
+        valide_dt = valide.dropna(subset=['Data'])
+        r = valide_dt.iloc[-1] if not valide_dt.empty else valide.iloc[-1]
+        raw_dt = r.get('Data') if (pd.notna(r.get('Data')) and r.get('Data') is not None) else r.get('DataStr')
+        return float(max_r.loc[r.name]), formatta_data_breve(raw_dt)
+
+    peso_r, _ = _ultimo_test_riepilogo(['Peso Corporeo'])
+    conc_dx_r, _ = _ultimo_test_riepilogo(['Concentrica DX'])
+    conc_sx_r, _ = _ultimo_test_riepilogo(['Concentrica SX'])
+    conc_r, dt_conc_r = _ultimo_test_riepilogo(['Concentrica DX', 'Concentrica SX'])
+    ecc_dx_r, _ = _ultimo_test_riepilogo(['Eccentrica DX'])
+    ecc_sx_r, _ = _ultimo_test_riepilogo(['Eccentrica SX'])
+    ecc_r, dt_ecc_r = _ultimo_test_riepilogo(['Eccentrica DX', 'Eccentrica SX'])
+    stese_r, dt_stese_r = _ultimo_test_riepilogo(['Stese DX', 'Stese SX'])
+    traz_r, dt_traz_r = _ultimo_test_riepilogo(['Pull-Up 1RM Calcolata', 'Pull-Up 1RM Reale'])
+
+    cols_end_r = [c for c in df_atleta.columns if "endurance 30''" in c.lower() and "forza media" in c.lower()]
+    if not cols_end_r:
+        cols_end_r = [c for c in df_atleta.columns if "endurance" in c.lower() and "30" in c.lower() and "media" in c.lower()]
+    if not cols_end_r:
+        cols_end_r = ["Endurance 30'' DX - Forza Media", "Endurance 30'' SX - Forza Media"]
+    end_r, dt_end_r = _ultimo_test_riepilogo(cols_end_r)
+    if end_r <= 0:
+        cols_end_r = [c for c in df_atleta.columns if "endurance 30''" in c.lower() and "picco" in c.lower()]
+        end_r, dt_end_r = _ultimo_test_riepilogo(cols_end_r)
+    end_dx_r, _ = _ultimo_test_riepilogo([c for c in cols_end_r if "dx" in c.lower()])
+    end_sx_r, _ = _ultimo_test_riepilogo([c for c in cols_end_r if "sx" in c.lower()])
+
+    cols_cf_r = [c for c in df_atleta.columns if "critical force" in c.lower()]
+    cf_r, dt_cf_r = _ultimo_test_riepilogo(cols_cf_r)
+    cf_dx_r, _ = _ultimo_test_riepilogo([c for c in cols_cf_r if "dx" in c.lower()])
+    cf_sx_r, _ = _ultimo_test_riepilogo([c for c in cols_cf_r if "sx" in c.lower()])
+
+    cols_rfd_r = [c for c in df_atleta.columns if "rfd" in c.lower() and "dita" in c.lower()]
+    if not cols_rfd_r:
+        cols_rfd_r = [c for c in df_atleta.columns if "rfd" in c.lower() and "pull" not in c.lower()]
+    rfd_r, dt_rfd_r = _ultimo_test_riepilogo(cols_rfd_r)
+    rfd_dx_r, _ = _ultimo_test_riepilogo([c for c in cols_rfd_r if "dx" in c.lower()])
+    rfd_sx_r, _ = _ultimo_test_riepilogo([c for c in cols_rfd_r if "sx" in c.lower()])
+
+    punti_forza = []
+    priorita_lavoro = []
+
+    if peso_r <= 0:
+        st.warning("Per calcolare la scheda completa in rapporto al tuo peso corporeo, è necessario registrare almeno una volta il Peso Corporeo.")
+
+    # Costruzione card delle 7 qualità principali + simmetria
+    r1_c1, r1_c2 = st.columns(2)
+    with r1_c1:
+        st.markdown("#### 1. Forza Massima Dita")
+        if conc_r > 0 and peso_r > 0:
+            p_conc_r = (conc_r / peso_r) * 100
+            if p_conc_r >= 80:
+                st.success(f"🟢 **Livello Élite ({p_conc_r:.1f}% del peso — {conc_r:.1f} kg)** [{dt_conc_r}]: Dita molto forti, ottimo livello anche su tacche piccole.")
+                punti_forza.append(f"Forza dita molto alta ({p_conc_r:.1f}% del peso)")
+            elif p_conc_r >= 60:
+                st.info(f"🟡 **Buon Livello ({p_conc_r:.1f}% del peso — {conc_r:.1f} kg)** [{dt_conc_r}]: Buona base di forza; margini di crescita con sospensioni mirate al trave.")
+            else:
+                st.warning(f"🟠 **Da Sviluppare ({p_conc_r:.1f}% del peso — {conc_r:.1f} kg)** [{dt_conc_r}]: La forza sulle prese piccole è ancora una base da costruire con gradualità.")
+                priorita_lavoro.append(f"Costruire forza dita di base al trave (oggi {p_conc_r:.1f}% del tuo peso)")
+        elif conc_r > 0:
+            st.info(f"**{conc_r:.1f} kg** [{dt_conc_r}] (registra il peso corporeo per la valutazione relativa).")
+        else:
+            st.caption("Nessun test di Forza Concentrica Dita registrato.")
+
+        st.markdown("#### 3. Esplosività Dita (Velocità di Presa)")
+        if rfd_r > 0:
+            forza_decimo = rfd_r / 10.0
+            if conc_r > 0 and rfd_r > 0:
+                tempo_risposta = conc_r / rfd_r
+                sintesi_rfd = f"{forza_decimo:.1f} kg in 0,1s | Risposta in {tempo_risposta:.2f}s"
+            else:
+                sintesi_rfd = f"{forza_decimo:.1f} kg in 0,1s"
+            if rfd_r >= 180:
+                st.success(f"🟢 **Esplosività Top ({sintesi_rfd})** [{dt_rfd_r}]: Attivi subito la presa nei movimenti dinamici e nei lanci.")
+                punti_forza.append(f"Ottima esplosività delle dita ({sintesi_rfd})")
+            elif rfd_r >= 120:
+                st.info(f"🟡 **Buona Reattività ({sintesi_rfd})** [{dt_rfd_r}]: Buona velocità nel chiudere le prese al volo.")
+            else:
+                st.warning(f"🟠 **Partenza Lenta ({sintesi_rfd})** [{dt_rfd_r}]: Hai forza ma ci metti un po' a tirarla fuori; inserisci lavori rapidi al trave.")
+                priorita_lavoro.append("Migliorare l'esplosività e la velocità nel prendere le prese al volo (RFD)")
+            st.caption("💡 Come leggerlo: indica quanti kg riesci a scaricare sulla presa in un decimo di secondo (0,1s) e in quanto tempo accendi la tua forza massima (più il tempo di risposta è basso, più sei veloce sui lanci).")
+        else:
+            st.caption("Nessun test RFD Dita registrato.")
+
+        st.markdown("#### 5. Resistenza Lunga & Recupero (7:3)")
+        if cf_r > 0 and conc_r > 0:
+            ratio_cf_r = (cf_r / conc_r) * 100
+            if ratio_cf_r >= 45.0:
+                st.success(f"🟢 **Ottimo Motore Aerobico ({ratio_cf_r:.1f}% della forza max — {cf_r:.1f} kg)** [{dt_cf_r}]: Gli avambracci recuperano bene anche sulle vie lunghe.")
+                punti_forza.append(f"Ottimo recupero aerobico sugli avambracci ({ratio_cf_r:.1f}%)")
+            else:
+                st.warning(f"🟠 **Tendenza a 'Ghisarsi' ({ratio_cf_r:.1f}% della forza max — {cf_r:.1f} kg)** [{dt_cf_r}]: Obiettivo > 45%. Inserisci arrampicata continua e facile senza arrivare al cedimento.")
+                priorita_lavoro.append(f"Migliorare il recupero sulle vie lunghe con arrampicata facile e continua (oggi {ratio_cf_r:.1f}%, target > 45%)")
+        else:
+            st.caption("Servono Critical Force 7:3 e Concentrica per valutare il recupero lungo.")
+
+    with r1_c2:
+        st.markdown("#### 2. Forza di Trazione (Braccia & Schiena)")
+        if traz_r > 0 and peso_r > 0:
+            p_traz_r = (traz_r / peso_r) * 100
+            if p_traz_r >= 50:
+                st.success(f"🟢 **Motore Potente (+{p_traz_r:.1f}% del peso — +{traz_r:.1f} kg zavorra)** [{dt_traz_r}]: Ottima forza di tirata per passi atletici e strapiombi.")
+                punti_forza.append(f"Grande forza di trazione (+{p_traz_r:.1f}% del peso)")
+            elif p_traz_r >= 30:
+                st.info(f"🟡 **Buona Base (+{p_traz_r:.1f}% del peso — +{traz_r:.1f} kg zavorra)** [{dt_traz_r}]: Forza di tirata equilibrata per la maggior parte dei blocchi.")
+            else:
+                st.warning(f"🟠 **Da Potenziare (+{p_traz_r:.1f}% del peso — +{traz_r:.1f} kg zavorra)** [{dt_traz_r}]: Rinforzare trazioni e bloccaggi ti darà più margine negli strapiombi.")
+                priorita_lavoro.append(f"Potenziare la forza di trazione di braccia/schiena (+{p_traz_r:.1f}% del peso)")
+        elif traz_r > 0:
+            st.info(f"**+{traz_r:.1f} kg** [{dt_traz_r}]")
+        else:
+            st.caption("Nessun test Pull-Up 1RM registrato.")
+
+        st.markdown("#### 4. Resistenza Breve (30s Intensità)")
+        if end_r > 0 and conc_r > 0:
+            ratio_end_r = (end_r / conc_r) * 100
+            if ratio_end_r >= 70.0:
+                st.success(f"🟢 **Ottima Tenuta sui Passi Duri ({ratio_end_r:.1f}% della forza max — {end_r:.1f} kg)** [{dt_end_r}]: Resisti bene anche sotto sforzo intenso.")
+                punti_forza.append(f"Ottima tenuta su sforzi brevi e intensi ({ratio_end_r:.1f}%)")
+            elif ratio_end_r >= 50.0:
+                st.info(f"🟡 **Tenuta Intermedia ({ratio_end_r:.1f}% della forza max — {end_r:.1f} kg)** [{dt_end_r}]: Resistenza breve nella norma, migliorabile.")
+            else:
+                st.warning(f"🟠 **Calata Rapida ({ratio_end_r:.1f}% della forza max — {end_r:.1f} kg)** [{dt_end_r}]: Sui passi lunghi/intensi perdi forza in fretta; lavora su serie ripetute di 20-30s.")
+                priorita_lavoro.append(f"Allenare la resistenza breve ad alta intensità (oggi {ratio_end_r:.1f}% in 30s)")
+        else:
+            st.caption("Servono Endurance 30s e Concentrica per valutare la resistenza breve.")
+
+        st.markdown("#### 6. Equilibrio Prese (Aperta vs Semiarcuata)")
+        if stese_r > 0 and conc_r > 0:
+            ratio_st_r = (stese_r / conc_r) * 100
+            if ratio_st_r >= 85.0:
+                st.success(f"🟢 **Ottimo Equilibrio ({ratio_st_r:.1f}% — Dita Stese {stese_r:.1f} kg vs Dita Concentrica Semiarcuata {conc_r:.1f} kg)** [{dt_stese_r}]: Sei completo sia sulle tacche in semiarcuata che sulle prese aperte/svase.")
+                punti_forza.append("Buon equilibrio tra presa aperta (dita stese) e semiarcuata (concentrica)")
+            else:
+                st.warning(f"🟠 **Prevalenza Semiarcuata ({ratio_st_r:.1f}% — Dita Stese {stese_r:.1f} kg vs Dita Concentrica Semiarcuata {conc_r:.1f} kg, obiettivo > 85%)** [{dt_stese_r}]: Allena anche le dita stese per andare meglio sugli svasi e proteggere le dita.")
+                priorita_lavoro.append(f"Rinforzare la presa aperta a dita stese (oggi {ratio_st_r:.1f}% della semiarcuata concentrica)")
+        else:
+            st.caption("Servono Dita Stese (Aperta) e Dita Concentrica (Semiarcuata) per valutare l'equilibrio di presa.")
+
+    st.markdown("---")
+    r2_c1, r2_c2 = st.columns(2)
+    with r2_c1:
+        st.markdown("#### 7. Salute Tendini & Pulegge")
+        if conc_r > 0 and ecc_r > 0:
+            ratio_pul_r = (conc_r / ecc_r) * 100
+            if conc_r >= ecc_r * 0.95:
+                st.error(f"🔴 **Attenzione Rischio Pulegge ({ratio_pul_r:.1f}% — soglia < 95%)** [{dt_ecc_r}]: Evita prese brusche/dinamiche su tacche piccole e inserisci tenute lente di rinforzo tendineo.")
+                priorita_lavoro.insert(0, f"PRIORITÀ SICUREZZA: Proteggere le pulegge (Concentrica al {ratio_pul_r:.1f}% dell'Eccentrica)")
+            else:
+                st.success(f"🟢 **Margine Sicuro ({ratio_pul_r:.1f}% — sotto il 95%)** [{dt_ecc_r}]: I tuoi tendini hanno una buona riserva rispetto alla forza massima.")
+                punti_forza.append(f"Buon margine di sicurezza tendineo ({ratio_pul_r:.1f}%)")
+        else:
+            st.caption("Servono Concentrica ed Eccentrica per controllare la sicurezza dei tendini.")
+
+    with r2_c2:
+        st.markdown("#### 8. Equilibrio Destra vs Sinistra")
+        asim_trovate = []
+        controlli_asim = [
+            ("Dita Concentrica", conc_dx_r, conc_sx_r, 15.0),
+            ("Dita Eccentrica", ecc_dx_r, ecc_sx_r, 15.0),
+            ("Resistenza 30s", end_dx_r, end_sx_r, 15.0),
+            ("Critical Force 7:3", cf_dx_r, cf_sx_r, 15.0),
+            ("Esplosività RFD", rfd_dx_r, rfd_sx_r, 15.0),
+        ]
+        for nome_c, v_dx_c, v_sx_c, soglia_c in controlli_asim:
+            if v_dx_c > 0 and v_sx_c > 0:
+                gap_c = (abs(v_dx_c - v_sx_c) / max(v_dx_c, v_sx_c)) * 100
+                if gap_c > soglia_c:
+                    lato_d_c = "DX" if v_dx_c < v_sx_c else "SX"
+                    asim_trovate.append(f"{nome_c}: **{gap_c:.1f}%** (più debole {lato_d_c})")
+        if asim_trovate:
+            st.warning("⚠️ **Squilibri da pareggiare (> 15%):** " + " | ".join(asim_trovate))
+            priorita_lavoro.append("Pareggiare le differenze tra mano destra e sinistra (" + "; ".join([a.replace('**', '') for a in asim_trovate]) + ")")
+        else:
+            st.success("🟢 **Destra e Sinistra Equilibrate:** Nessuna differenza rilevante (> 15%) nei test effettuati.")
+            punti_forza.append("Buona simmetria tra braccio destro e sinistro")
+
+    # Box finale di sintesi chiara per l'atleta
+    st.markdown("---")
+    st.markdown("#### In Sintesi: Il Tuo Piano d'Azione")
+    col_sin1, col_sin2 = st.columns(2)
+    with col_sin1:
+        lista_pf = "".join([f"<li>{x}</li>" for x in punti_forza]) if punti_forza else "<li>Registra più test per evidenziare i tuoi punti di forza.</li>"
+        st.markdown(
+            f"<div style='background-color: #f0fdf4; border-left: 4px solid #16a34a; padding: 14px 18px; border-radius: 8px; color: #1e293b;'>"
+            f"<b>🟢 I Tuoi Punti di Forza</b><ul style='margin-top: 8px; margin-bottom: 0; padding-left: 18px;'>{lista_pf}</ul></div>",
+            unsafe_allow_html=True
+        )
+    with col_sin2:
+        lista_pr = "".join([f"<li>{x}</li>" for x in priorita_lavoro]) if priorita_lavoro else "<li>Profilo molto equilibrato! Continua a progredire mantenendo tutte le qualità allenate.</li>"
+        st.markdown(
+            f"<div style='background-color: #fffbeb; border-left: 4px solid #d97706; padding: 14px 18px; border-radius: 8px; color: #1e293b;'>"
+            f"<b>🎯 Su Cosa Lavorare Adesso</b><ul style='margin-top: 8px; margin-bottom: 0; padding-left: 18px;'>{lista_pr}</ul></div>",
+            unsafe_allow_html=True
+        )
