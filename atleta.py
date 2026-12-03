@@ -1666,50 +1666,58 @@ with tab4:
             return serie.where(serie > 0).ffill().bfill()
 
         def plot_linea_plotly(col_nome, colore, label):
-            df_plot = df_atleta.dropna(subset=['Data', col_nome]).copy()
-            if not df_plot.empty:
-                y_vals = pd.to_numeric(df_plot[col_nome].astype(str).str.replace(',', '.'), errors='coerce')
-                if modalita == "Forza Relativa (% BW)" and metrica_selezionata not in ["N° Trazioni", "Trazione Isometria 90°"] and 'Peso Corporeo' in df_plot.columns:
-                    pesi = pd.to_numeric(df_plot['Peso Corporeo'].astype(str).str.replace(',', '.'), errors='coerce')
-                    y_vals = (y_vals / pesi) * 100
-                elif modalita == "Relativo al Peso (BW/s)" and 'Peso Corporeo' in df_atleta.columns:
-                    pesi_full = pd.to_numeric(df_atleta['Peso Corporeo'].astype(str).str.replace(',', '.'), errors='coerce')
-                    pesi_full = pesi_full.where(pesi_full > 0).ffill().bfill()
-                    pesi = pesi_full.loc[df_plot.index]
-                    y_vals = y_vals / pesi
-                elif modalita == "Relativo a Fmax (% Fmax/s)":
-                    fmax_full = trova_serie_fmax_plot(col_nome, df_atleta)
-                    if fmax_full is not None:
-                        fmax_plot = fmax_full.loc[df_plot.index]
-                        y_vals = (y_vals / fmax_plot) * 100
-                    else:
-                        y_vals = pd.Series(np.nan, index=df_plot.index)
-
-                if metrica_selezionata == "N° Trazioni":
-                    # Forza il formato a zero decimali senza scritte aggiuntive
-                    etichette_grafico = [f"{v:.0f}" if pd.notna(v) else "" for v in y_vals]
-                elif modalita == "Forza Relativa (% BW)":
-                    etichette_grafico = [f"{v:.1f} %" if pd.notna(v) else "" for v in y_vals]
-                elif modalita == "Relativo al Peso (BW/s)":
-                    etichette_grafico = [f"{v:.2f} BW/s" if pd.notna(v) else "" for v in y_vals]
-                elif modalita == "Relativo a Fmax (% Fmax/s)":
-                    etichette_grafico = [f"{v:.0f}% Fmax/s" if pd.notna(v) else "" for v in y_vals]
+            df_plot = df_atleta.dropna(subset=['Data']).copy()
+            if col_nome not in df_plot.columns or df_plot.empty:
+                return False
+            y_vals = pd.to_numeric(df_plot[col_nome].astype(str).str.replace(',', '.'), errors='coerce')
+            if modalita == "Forza Relativa (% BW)" and metrica_selezionata not in ["N° Trazioni", "Trazione Isometria 90°"] and 'Peso Corporeo' in df_plot.columns:
+                pesi = pd.to_numeric(df_plot['Peso Corporeo'].astype(str).str.replace(',', '.'), errors='coerce')
+                pesi = pesi.where(pesi > 0)
+                y_vals = (y_vals / pesi) * 100
+            elif modalita == "Relativo al Peso (BW/s)" and 'Peso Corporeo' in df_atleta.columns:
+                pesi_full = pd.to_numeric(df_atleta['Peso Corporeo'].astype(str).str.replace(',', '.'), errors='coerce')
+                pesi_full = pesi_full.where(pesi_full > 0).ffill().bfill()
+                pesi = pesi_full.loc[df_plot.index]
+                y_vals = y_vals / pesi
+            elif modalita == "Relativo a Fmax (% Fmax/s)":
+                fmax_full = trova_serie_fmax_plot(col_nome, df_atleta)
+                if fmax_full is not None:
+                    fmax_plot = fmax_full.loc[df_plot.index]
+                    y_vals = (y_vals / fmax_plot) * 100
                 else:
-                    # Forza il formato a 1 decimale con i kg (o unità corrente)
-                    etichette_grafico = [f"{v:.1f}{unita}" if pd.notna(v) else "" for v in y_vals]
-                fig.add_trace(go.Scatter(
-                    x=df_plot['Data'],
-                    y=y_vals,
-                    mode='lines+markers+text',
-                    name=label,
-                    text=etichette_grafico,
-                    textposition='top center',
-                    line=dict(color=colore, width=2.5),
-                    marker=dict(size=8, color=colore),
-                    hovertemplate=f"<b>%{{x|%d/%m/%Y}}</b><br>{label}: %{{text}}<extra></extra>"
-                ))
-                return True
-            return False
+                    y_vals = pd.Series(np.nan, index=df_plot.index)
+
+            df_plot['_y_val'] = y_vals.replace([np.inf, -np.inf], np.nan)
+            df_plot = df_plot.dropna(subset=['Data', '_y_val']).sort_values(by='Data')
+            if df_plot.empty:
+                return False
+            y_vals = df_plot['_y_val']
+
+            if metrica_selezionata == "N° Trazioni":
+                # Forza il formato a zero decimali senza scritte aggiuntive
+                etichette_grafico = [f"{v:.0f}" if pd.notna(v) else "" for v in y_vals]
+            elif modalita == "Forza Relativa (% BW)":
+                etichette_grafico = [f"{v:.1f} %" if pd.notna(v) else "" for v in y_vals]
+            elif modalita == "Relativo al Peso (BW/s)":
+                etichette_grafico = [f"{v:.2f} BW/s" if pd.notna(v) else "" for v in y_vals]
+            elif modalita == "Relativo a Fmax (% Fmax/s)":
+                etichette_grafico = [f"{v:.0f}% Fmax/s" if pd.notna(v) else "" for v in y_vals]
+            else:
+                # Forza il formato a 1 decimale con i kg (o unità corrente)
+                etichette_grafico = [f"{v:.1f}{unita}" if pd.notna(v) else "" for v in y_vals]
+            fig.add_trace(go.Scatter(
+                x=df_plot['Data'],
+                y=y_vals,
+                mode='lines+markers+text',
+                name=label,
+                text=etichette_grafico,
+                textposition='top center',
+                line=dict(color=colore, width=2.5),
+                marker=dict(size=8, color=colore),
+                connectgaps=True,
+                hovertemplate=f"<b>%{{x|%d/%m/%Y}}</b><br>{label}: %{{text}}<extra></extra>"
+            ))
+            return True
             
         if match_dx and match_sx:
             plot_linea_plotly(match_dx[0], '#3b82f6', 'Lato Destro (DX)')
@@ -1788,68 +1796,78 @@ with tab5:
         st.markdown("<div class='coach-tip'><b>Ottimizzazione:</b> Se il Motore (trazione) è molto forte ma la Trasmissione (dita) è bassa, la forza propulsiva viene persa appena la presa si riduce. Cerca di mantenere le due linee in proporzione equilibrata. (Valori in % BW)</div>", unsafe_allow_html=True)
         has_pull = 'Pull-Up 1RM Calcolata' in df_bio.columns or 'Pull-Up 1RM Reale' in df_bio.columns
         if has_pull and 'Concentrica DX' in df_bio.columns:
-            col_pull_target = 'Pull-Up 1RM Calcolata' if 'Pull-Up 1RM Calcolata' in df_bio.columns else 'Pull-Up 1RM Reale'
-            df_mvst = df_bio.dropna(subset=['Data', col_pull_target, 'Concentrica DX', 'Concentrica SX']).copy()
+            df_mvst = df_bio.dropna(subset=['Data']).copy().sort_values(by='Data')
             if not df_mvst.empty:
                 # --- FIX: Sostituzione virgola con punto prima della conversione float ---
-                s_conc_dx = pd.to_numeric(df_mvst['Concentrica DX'].astype(str).str.replace(',', '.'), errors='coerce')
-                s_conc_sx = pd.to_numeric(df_mvst['Concentrica SX'].astype(str).str.replace(',', '.'), errors='coerce')
+                s_conc_dx = pd.to_numeric(df_mvst['Concentrica DX'].astype(str).str.replace(',', '.'), errors='coerce') if 'Concentrica DX' in df_mvst.columns else pd.Series(np.nan, index=df_mvst.index)
+                s_conc_sx = pd.to_numeric(df_mvst['Concentrica SX'].astype(str).str.replace(',', '.'), errors='coerce') if 'Concentrica SX' in df_mvst.columns else pd.Series(np.nan, index=df_mvst.index)
                 
-                s_traz = pd.Series(0, index=df_mvst.index)
+                s_traz = pd.Series(np.nan, index=df_mvst.index)
                 if 'Pull-Up 1RM Calcolata' in df_mvst.columns:
-                    s_traz = pd.to_numeric(df_mvst['Pull-Up 1RM Calcolata'].astype(str).str.replace(',', '.'), errors='coerce')
-                elif 'Pull-Up 1RM Reale' in df_mvst.columns:
+                    s_calc = pd.to_numeric(df_mvst['Pull-Up 1RM Calcolata'].astype(str).str.replace(',', '.'), errors='coerce')
+                    if s_calc.dropna().gt(0).any():
+                        s_traz = s_calc
+                if s_traz.isna().all() and 'Pull-Up 1RM Reale' in df_mvst.columns:
                     s_traz = pd.to_numeric(df_mvst['Pull-Up 1RM Reale'].astype(str).str.replace(',', '.'), errors='coerce')
                 
                 s_peso = pd.to_numeric(df_mvst['Peso Corporeo'].astype(str).str.replace(',', '.'), errors='coerce')
+                s_peso = s_peso.where(s_peso > 0)
                 
                 # Calcolo Percentuali
-                df_mvst['Trasmissione %'] = (pd.concat([s_conc_dx, s_conc_sx], axis=1).max(axis=1) / s_peso) * 100
-                df_mvst['Motore %'] = (s_traz / s_peso) * 100
+                df_mvst['Trasmissione %'] = ((pd.concat([s_conc_dx, s_conc_sx], axis=1).max(axis=1) / s_peso) * 100).replace([np.inf, -np.inf], np.nan)
+                df_mvst['Motore %'] = ((s_traz / s_peso) * 100).replace([np.inf, -np.inf], np.nan)
                 
                 # Per l'integrata (Isometria Vertical Pull)
-                s_iso_dx = pd.Series(0, index=df_mvst.index)
-                s_iso_sx = pd.Series(0, index=df_mvst.index)
+                s_iso_dx = pd.Series(np.nan, index=df_mvst.index)
+                s_iso_sx = pd.Series(np.nan, index=df_mvst.index)
                 if 'Vertical Pull 120° DX' in df_mvst.columns:
                     s_iso_dx = pd.to_numeric(df_mvst['Vertical Pull 120° DX'].astype(str).str.replace(',', '.'), errors='coerce')
                 if 'Vertical Pull 120° SX' in df_mvst.columns:
                     s_iso_sx = pd.to_numeric(df_mvst['Vertical Pull 120° SX'].astype(str).str.replace(',', '.'), errors='coerce')
                 
-                df_mvst['Integrata %'] = (pd.concat([s_iso_dx, s_iso_sx], axis=1).max(axis=1) / s_peso) * 100
+                df_mvst['Integrata %'] = ((pd.concat([s_iso_dx, s_iso_sx], axis=1).max(axis=1) / s_peso) * 100).replace([np.inf, -np.inf], np.nan)
 
-                fig_mvst = go.Figure()
-                fig_mvst.add_trace(go.Scatter(
-                    x=df_mvst['Data'],
-                    y=df_mvst['Motore %'],
-                    mode='lines+markers',
-                    name='Motore (Trazione Pull-Up)',
-                    line=dict(color='#3b82f6', width=2.5),
-                    marker=dict(size=7),
-                    hovertemplate="<b>%{x|%d/%m/%Y}</b><br>Motore: %{y:.1f}% BW<extra></extra>"
-                ))
-                fig_mvst.add_trace(go.Scatter(
-                    x=df_mvst['Data'],
-                    y=df_mvst['Trasmissione %'],
-                    mode='lines+markers',
-                    name='Trasmissione (Concentrica Max Dita)',
-                    line=dict(color='#8b5cf6', width=2.5),
-                    marker=dict(size=7),
-                    hovertemplate="<b>%{x|%d/%m/%Y}</b><br>Trasmissione: %{y:.1f}% BW<extra></extra>"
-                ))
-                fig_mvst.update_layout(
-                    title="Trazione (Motore) vs Dita (Trasmissione)",
-                    xaxis_title="Data",
-                    yaxis_title="% Bodyweight",
-                    hovermode='x unified',
-                    template='plotly_white',
-                    height=400 if dim_grafico == "Standard (Grande)" else 300,
-                    margin=dict(l=40, r=40, t=50, b=40),
-                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-                    dragmode=False
-                )
-                fig_mvst.update_xaxes(type='date', tickformat='%d/%m/%Y', hoverformat='%d/%m/%Y', fixedrange=True, gridcolor='rgba(0,0,0,0.08)')
-                fig_mvst.update_yaxes(fixedrange=True, gridcolor='rgba(0,0,0,0.08)')
-                st.plotly_chart(fig_mvst, use_container_width=True, config={'displayModeBar': False})
+                df_mot = df_mvst.dropna(subset=['Data', 'Motore %']).sort_values(by='Data')
+                df_trasm = df_mvst.dropna(subset=['Data', 'Trasmissione %']).sort_values(by='Data')
+
+                if not df_mot.empty or not df_trasm.empty:
+                    fig_mvst = go.Figure()
+                    if not df_mot.empty:
+                        fig_mvst.add_trace(go.Scatter(
+                            x=df_mot['Data'],
+                            y=df_mot['Motore %'],
+                            mode='lines+markers',
+                            name='Motore (Trazione Pull-Up)',
+                            line=dict(color='#3b82f6', width=2.5),
+                            marker=dict(size=7),
+                            connectgaps=True,
+                            hovertemplate="<b>%{x|%d/%m/%Y}</b><br>Motore: %{y:.1f}% BW<extra></extra>"
+                        ))
+                    if not df_trasm.empty:
+                        fig_mvst.add_trace(go.Scatter(
+                            x=df_trasm['Data'],
+                            y=df_trasm['Trasmissione %'],
+                            mode='lines+markers',
+                            name='Trasmissione (Concentrica Max Dita)',
+                            line=dict(color='#8b5cf6', width=2.5),
+                            marker=dict(size=7),
+                            connectgaps=True,
+                            hovertemplate="<b>%{x|%d/%m/%Y}</b><br>Trasmissione: %{y:.1f}% BW<extra></extra>"
+                        ))
+                    fig_mvst.update_layout(
+                        title="Trazione (Motore) vs Dita (Trasmissione)",
+                        xaxis_title="Data",
+                        yaxis_title="% Bodyweight",
+                        hovermode='x unified',
+                        template='plotly_white',
+                        height=400 if dim_grafico == "Standard (Grande)" else 300,
+                        margin=dict(l=40, r=40, t=50, b=40),
+                        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+                        dragmode=False
+                    )
+                    fig_mvst.update_xaxes(type='date', tickformat='%d/%m/%Y', hoverformat='%d/%m/%Y', fixedrange=True, gridcolor='rgba(0,0,0,0.08)')
+                    fig_mvst.update_yaxes(fixedrange=True, gridcolor='rgba(0,0,0,0.08)')
+                    st.plotly_chart(fig_mvst, use_container_width=True, config={'displayModeBar': False})
         
         st.markdown("#### 2. Sicurezza Strutturale (Dita & Pulegge)")
         st.markdown("<div class='coach-tip'><b>Come leggere questo dato:</b> La forza <b>Eccentrica</b> (tenuta passiva) è il limite di sicurezza dei tuoi tendini e pulegge. Se la forza <b>Concentrica</b> (quello che tiri attivamente) si avvicina al 95% dell'eccentrica, le pulegge sono molto sollecitate: meglio evitare movimenti bruschi e lavorare con tenute controllate.</div>", unsafe_allow_html=True)
@@ -1873,7 +1891,10 @@ with tab5:
 
         def render_grafico_peso_vs_forza(df_src, serie_forza, serie_date, etichetta_forza, titolo_sezione, sottotitolo_forza, tip_html):
             """Grafico a doppio asse Peso Corporeo (rosso) vs Forza (verde)."""
-            df_tmp = pd.DataFrame({'Data': serie_date, 'Forza': serie_forza}).dropna(subset=['Data', 'Forza'])
+            df_tmp = pd.DataFrame({
+                'Data': serie_date,
+                'Forza': pd.to_numeric(pd.Series(serie_forza).astype(str).str.replace(',', '.'), errors='coerce')
+            }).dropna(subset=['Data', 'Forza']).sort_values(by='Data')
             df_tmp = df_tmp[df_tmp['Forza'] > 0]
             if df_tmp.empty:
                 return
@@ -1889,19 +1910,26 @@ with tab5:
                     name=etichetta_forza,
                     line=dict(color='#10b981', width=2.5),
                     marker=dict(size=7),
+                    connectgaps=True,
                     hovertemplate=f"<b>%{{x|%d/%m/%Y}}</b><br>{etichetta_forza}: %{{y:.1f}} kg<extra></extra>"
                 ),
                 secondary_y=False
             )
-            df_bw_fz = df_src.dropna(subset=['Data', 'Peso Corporeo']).copy()
-            s_bw_fz = pd.to_numeric(df_bw_fz['Peso Corporeo'].astype(str).str.replace(',', '.'), errors='coerce')
+            df_bw_fz = df_src.dropna(subset=['Data']).copy()
+            if 'Peso Corporeo' in df_bw_fz.columns:
+                df_bw_fz['_val_bw'] = pd.to_numeric(df_bw_fz['Peso Corporeo'].astype(str).str.replace(',', '.'), errors='coerce')
+                df_bw_fz = df_bw_fz.dropna(subset=['_val_bw']).sort_values(by='Data')
+            else:
+                df_bw_fz = df_bw_fz.iloc[0:0]
+                df_bw_fz['_val_bw'] = pd.Series(dtype=float)
             fig_fz.add_trace(
                 go.Scatter(
                     x=df_bw_fz['Data'],
-                    y=s_bw_fz,
+                    y=df_bw_fz['_val_bw'],
                     name='Peso Corporeo',
                     mode='lines',
                     line=dict(color='#ef4444', width=2, dash='dot'),
+                    connectgaps=True,
                     hovertemplate="<b>%{x|%d/%m/%Y}</b><br>Peso Corporeo: %{y:.1f} kg<extra></extra>"
                 ),
                 secondary_y=True
@@ -1943,7 +1971,7 @@ with tab5:
             sottotitolo_forza = 'Dato inserito manualmente dal test 1RM zavorrato'
 
         if col_pull_fz:
-            df_fz = df_bio.dropna(subset=['Data', col_pull_fz]).copy()
+            df_fz = df_atleta.dropna(subset=['Data']).copy()
             if not df_fz.empty:
                 s_fz = pd.to_numeric(df_fz[col_pull_fz].astype(str).str.replace(',', '.'), errors='coerce')
                 render_grafico_peso_vs_forza(
@@ -1957,9 +1985,9 @@ with tab5:
                 )
 
         # 4. Peso Corporeo vs Forza Massima Dita (Concentrica Max)
-        cols_dita_conc = [c for c in ['Concentrica DX', 'Concentrica SX'] if c in df_bio.columns]
+        cols_dita_conc = [c for c in ['Concentrica DX', 'Concentrica SX'] if c in df_atleta.columns]
         if cols_dita_conc:
-            df_dita_fz = df_bio.dropna(subset=['Data']).copy()
+            df_dita_fz = df_atleta.dropna(subset=['Data']).copy()
             s_dita_max = df_dita_fz[cols_dita_conc].apply(
                 lambda col: pd.to_numeric(col.astype(str).str.replace(',', '.'), errors='coerce')
             ).max(axis=1)
