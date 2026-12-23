@@ -1,8 +1,5 @@
 import streamlit as st
 import pandas as pd
-import matplotlib.pyplot as plt
-import os
-import io
 import re
 from datetime import datetime
 import numpy as np
@@ -65,8 +62,6 @@ def formatta_data_breve(val):
     if pd.notna(dt):
         return dt.strftime('%d/%m/%Y')
     return s[:10]
-
-CARTELLA_ARCHIVIO = "Archivio_CSV"
 
 # --- CONNESSIONE CLOUD SICURA ---
 @st.cache_data(ttl=43200)
@@ -398,30 +393,6 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-@st.cache_data
-def leggi_curva_csv(file_sel):
-    try:
-        with open(file_sel, 'r', encoding='utf-8', errors='ignore') as f:
-            lines = f.readlines()
-        start_idx = next((i for i, l in enumerate(lines) if l.lower().startswith('time,weight') or l.lower().startswith('time,force')), -1)
-        if start_idx == -1:
-            return None, None, "Formato CSV non valido"
-        df_curva = pd.read_csv(io.StringIO("".join(lines[start_idx:])))
-        col_peso = 'weight' if 'weight' in df_curva.columns else (df_curva.columns[1] if len(df_curva.columns) > 1 else None)
-        if not col_peso or col_peso not in df_curva.columns:
-            return None, None, "Colonna peso non trovata"
-        df_curva[col_peso] = pd.to_numeric(df_curva[col_peso], errors='coerce')
-        time_raw = pd.to_numeric(df_curva['time'], errors='coerce')
-        if time_raw.empty or pd.isna(time_raw.iloc[0]):
-            return None, None, "Colonna tempo non valida"
-        if time_raw.max() > 100000:
-            df_curva['time_sec'] = (time_raw - time_raw.iloc[0]) / 1_000_000
-        else:
-            df_curva['time_sec'] = time_raw - time_raw.iloc[0]
-        return df_curva, col_peso, None
-    except Exception:
-        return None, None, "Dati non disponibili (N/D)"
-
 df, credenziali = carica_dati_cloud()
 if 'Data_dt' not in df.columns and 'Data' in df.columns:
     df['Data_dt'] = pd.to_datetime(df['Data'], format='mixed', errors='coerce').dt.normalize()
@@ -625,7 +596,7 @@ if not st.session_state.logged_in:
             st.markdown("#### Accesso Riservato")
             user_input = st.text_input("Username:", placeholder="Inserisci il tuo username").strip()
             pass_input = st.text_input("Password:", type="password", placeholder="Inserisci la password").strip()
-            btn_accedi = st.form_submit_button("Accedi alla Vetrina", type="primary", use_container_width=True)
+            btn_accedi = st.form_submit_button("Accedi alla Vetrina", type="primary", width='stretch')
             
             if btn_accedi:
                 match_riga = None
@@ -695,84 +666,19 @@ with col_top_out:
     st.caption(f"**{st.session_state.nome_utente}** ({st.session_state.ruolo})")
     col_btn_sync, col_btn_logout = st.columns([1, 1])
     with col_btn_sync:
-        if st.button("Sincronizza Dati", key="btn_sync_top", use_container_width=True, help="Ricarica i dati aggiornati dal Cloud Google Sheets"):
+        if st.button("Sincronizza Dati", key="btn_sync_top", width='stretch', help="Ricarica i dati aggiornati dal Cloud Google Sheets"):
             st.cache_data.clear()
             st.rerun()
     with col_btn_logout:
-        if st.button("Esci", key="btn_logout", use_container_width=True):
+        if st.button("Esci", key="btn_logout", width='stretch'):
             authenticator.logout()
             st.rerun()
 
-fig_size = (10, 4) if dim_grafico == "Standard (Grande)" else (8, 2.5)
 df_atleta = df[df['Atleta'] == atleta_selezionato].copy()
 if 'Data' in df_atleta.columns:
     df_atleta['Data'] = pd.to_datetime(df_atleta['Data'], format='mixed', errors='coerce').dt.normalize()
     df_atleta = df_atleta.sort_values(by='Data', na_position='first').copy()
     df_atleta['Data_dt'] = df_atleta['Data']
-
-# --- FUNZIONI DI ORDINAMENTO CRONOLOGICO MENÙ ---
-def estrai_data_per_ordinamento(chiave_tendina):
-    match = re.search(r'\[(\d{2}/\d{2}/\d{4})\]', chiave_tendina)
-    if match:
-        try: return datetime.strptime(match.group(1), "%d/%m/%Y")
-        except: pass
-    return datetime.min
-
-# --- FUNZIONI DI SUPPORTO ARCHIVIO ---
-def estrai_lato(nome_file_pulito):
-    if 'dx' in nome_file_pulito: return "DX"
-    if 'sx' in nome_file_pulito: return "SX"
-    return "Lato Sconosciuto"
-
-def individua_colonna_db(percorso):
-    nome_file = os.path.basename(percorso).lower()
-    nome_file_pulito = nome_file.replace("endurance_test_", "").replace("rfd_test_", "").replace("cf_test_", "").replace("data_set_", "")
-    percorso_lower = percorso.lower()
-    parti_percorso = percorso_lower.replace('\\', '/').split('/')
-    lato = estrai_lato(nome_file_pulito)
-    lato_suff = f" {lato}" if lato != "Lato Sconosciuto" else " (Lato Sconosciuto)"
-    
-    if '7-3x25' in parti_percorso: return f"Dita - Critical Force 7:3 {lato}" if lato != "Lato Sconosciuto" else "Dita - Critical Force 7:3"
-    if '30s' in parti_percorso: return f"Endurance 30''{lato_suff} - Picco Max"
-    if 'fingers' in parti_percorso:
-        if 'conc' in nome_file_pulito: return f"Dita - Concentrica {lato}" if lato != "Lato Sconosciuto" else "Dita - Concentrica"
-        if 'ecc' in nome_file_pulito: return f"Dita - Eccentrica {lato}" if lato != "Lato Sconosciuto" else "Dita - Eccentrica"
-        return f"Dita - Stese {lato}" if lato != "Lato Sconosciuto" else "Dita - Stese"
-    
-    in_cartella_endurance = 'endurance' in parti_percorso
-    in_cartella_peak = 'peak' in parti_percorso
-    in_cartella_rfd = 'rfd' in parti_percorso
-    
-    if in_cartella_endurance:
-        if 'cf' in nome_file_pulito or '73' in nome_file_pulito or '7-3' in nome_file_pulito or '7 3' in nome_file_pulito:
-            return f"Dita - Critical Force 7:3 {lato}" if lato != "Lato Sconosciuto" else "Dita - Critical Force 7:3"
-        return f"Endurance 30''{lato_suff} - Picco Max"
-            
-    if in_cartella_rfd:
-        if 'vertical' in nome_file_pulito or 'pull' in nome_file_pulito or '120' in nome_file_pulito or '90' in nome_file_pulito: return f"Vertical Pull RFD {lato}" if lato != "Lato Sconosciuto" else "Vertical Pull RFD (Sconosciuto)"
-        return f"RFD Dita {lato}" if lato != "Lato Sconosciuto" else "RFD Dita (Sconosciuto)"
-            
-    if in_cartella_peak:
-        if 'conc' in nome_file_pulito: return f"Dita - Concentrica {lato}" if lato != "Lato Sconosciuto" else "Dita - Concentrica"
-        if 'ecc' in nome_file_pulito: return f"Dita - Eccentrica {lato}" if lato != "Lato Sconosciuto" else "Dita - Eccentrica"
-        if 'stese' in nome_file_pulito: return f"Dita - Stese {lato}" if lato != "Lato Sconosciuto" else "Dita - Stese"
-        if '120' in nome_file_pulito or 'vertical' in nome_file_pulito or 'pull' in nome_file_pulito: return f"Vertical Pull 120° {lato}" if lato != "Lato Sconosciuto" else "Vertical Pull 120° (Sconosciuto)"
-        if '90' in nome_file_pulito: return f"Vertical Pull 90° {lato}" if lato != "Lato Sconosciuto" else "Vertical Pull 90° (Sconosciuto)"
-        return "Test Sconosciuto"
-
-    if 'cf' in nome_file_pulito or '73' in nome_file_pulito or '7-3' in nome_file_pulito or '7 3' in nome_file_pulito:
-        return f"Dita - Critical Force 7:3 {lato}" if lato != "Lato Sconosciuto" else "Dita - Critical Force 7:3"
-    if any(x in nome_file_pulito for x in ['endurance', '30s', '30 sec', '30dx', '30sx', '30 dx', '30 sx']): return f"Endurance 30''{lato_suff} - Picco Max"
-    if 'rfd' in nome_file_pulito:
-        if 'vertical' in nome_file_pulito or 'pull' in nome_file_pulito or '120' in nome_file_pulito or '90' in nome_file_pulito: return f"Vertical Pull RFD {lato}" if lato != "Lato Sconosciuto" else "Vertical Pull RFD (Sconosciuto)"
-        return f"RFD Dita {lato}" if lato != "Lato Sconosciuto" else "RFD Dita (Sconosciuto)"
-    if 'conc' in nome_file_pulito: return f"Dita - Concentrica {lato}" if lato != "Lato Sconosciuto" else "Dita - Concentrica"
-    if 'ecc' in nome_file_pulito: return f"Dita - Eccentrica {lato}" if lato != "Lato Sconosciuto" else "Dita - Eccentrica"
-    if 'stese' in nome_file_pulito: return f"Dita - Stese {lato}" if lato != "Lato Sconosciuto" else "Dita - Stese"
-    if '120' in nome_file_pulito or 'vertical' in nome_file_pulito or 'pull' in nome_file_pulito: return f"Vertical Pull 120° {lato}" if lato != "Lato Sconosciuto" else "Vertical Pull 120° (Sconosciuto)"
-    if '90' in nome_file_pulito: return f"Vertical Pull 90° {lato}" if lato != "Lato Sconosciuto" else "Vertical Pull 90° (Sconosciuto)"
-    
-    return "Test Sconosciuto"
 
 def calcola_record_assoluto(colonna_base, df_target=None):
     df_src = df_target if df_target is not None else df_atleta
@@ -799,19 +705,20 @@ def calcola_record_assoluto(colonna_base, df_target=None):
 
 def render_card(titolo, info, unit="kg", fmax=None):
     if info["valore"] > 0:
+        val_display = info["valore"] / 10.0 if unit == "kg in 0,1 s" else info["valore"]
         formato_card = ".0f" if (titolo == "N° Trazioni" or unit == "rep") else ".1f"
-        unit_card = "" if titolo == "N° Trazioni" else unit
+        unit_card = unit
         html = f'<div class="metric-card"><div class="metric-title">{titolo}</div>'
-        html += f'<div class="metric-value">{info["valore"]:{formato_card}} <span class="metric-unit">{unit_card}</span></div>'
+        html += f'<div class="metric-value">{val_display:{formato_card}} <span class="metric-unit">{unit_card}</span></div>'
         
         # Conversione sicura per evitare TypeError se 'bw' è una stringa o vuoto
         bw_val = pd.to_numeric(str(info["bw"]).replace(',', '.'), errors='coerce')
         if pd.notna(bw_val) and bw_val > 0 and unit == "kg":
             perc = (info["valore"] / bw_val) * 100
             html += f'<span class="metric-bw">{perc:.1f}% BW</span>'
-        elif unit == "kg/s":
+        elif unit == "kg in 0,1 s":
             if pd.notna(bw_val) and bw_val > 0:
-                html += f'<span class="metric-bw">{((info["valore"] / 10.0) / bw_val) * 100:.0f}% BW in 0,1s</span>'
+                html += f'<span class="metric-bw">{(val_display / bw_val) * 100:.0f}% BW in 0,1 s</span>'
             if fmax is not None and pd.notna(fmax) and fmax > 0:
                 html += f'<span class="metric-bw" style="color: #6366f1;">{(fmax / info["valore"]) * 1000:.0f} ms al Max</span>'
             
@@ -919,7 +826,7 @@ with tab1:
                 polar=dict(
                     radialaxis=dict(
                         visible=True,
-                        range=[0, 100],
+                        range=[0, max_scala],
                         autorange=False,
                         ticksuffix="%",
                         tickfont=dict(size=11, color="#475569"),
@@ -958,7 +865,7 @@ with tab1:
                 layout=layout_radar
             )
 
-            st.plotly_chart(fig_spider, use_container_width=True, config={'displayModeBar': False})
+            st.plotly_chart(fig_spider, width='stretch', config={'displayModeBar': False})
 
             # Didascalia con le date reali degli ultimi test validi
             st.caption(
@@ -1244,7 +1151,7 @@ with tab1:
     for col_db, label in colonne_specifiche:
         info = calcola_record_assoluto(col_db)
         if info["valore"] > 0:
-            unita = "kg/s" if "RFD" in col_db else "kg"
+            unita = "kg in 0,1 s" if "RFD" in col_db else "kg"
             fmax_pass = fmax_conc_rec if "RFD" in col_db else None
             card = render_card(label, info, unit=unita, fmax=fmax_pass)
             if card: cards_html_spec.append(card)
@@ -1262,6 +1169,7 @@ with tab1:
                 if info["valore"] > 0:
                     if "rep" in col.lower() or "up" in col.lower() or "trazioni" in col.lower(): unita = "rep"
                     elif "sec" in col.lower() or "parete" in col.lower(): unita = "sec"
+                    elif col in ["Box Jump", "H.J. da fermo", "L.J. da fermo"] or "(cm)" in col.lower(): unita = "cm"
                     else: unita = "kg"
                     
                     card = render_card(col, info, unit=unita)
@@ -1271,209 +1179,6 @@ with tab1:
                 
         if cards_html_gen: st.markdown(f'<div class="card-container">{"".join(cards_html_gen)}</div>', unsafe_allow_html=True)
         else: st.info("Nessun record generale registrato (N/D).")
-
-# --- LETTURA E CATEGORIZZAZIONE CHIRURGICA ---
-cartella = os.path.join(CARTELLA_ARCHIVIO, f"{atleta_selezionato} ASSES")
-file_forza = {}
-file_endurance = {}
-
-if os.path.exists(cartella):
-    for root, dirs, files in os.walk(cartella):
-        for file in files:
-            if 'info.csv' in file.lower() or 'data_set_1' in file.lower(): continue
-            if file.lower().endswith(".csv"):
-                percorso_completo = os.path.join(root, file)
-                col_base = individua_colonna_db(percorso_completo)
-                
-                data_t = "??/??/??"
-                match1 = re.search(r'(\d{2})_(\d{2})_(\d{4})', file)
-                if match1:
-                    data_t = f"{match1.group(1)}/{match1.group(2)}/{match1.group(3)}"
-                else:
-                    match2 = re.search(r'(20\d{2})(\d{2})(\d{2})', file)
-                    if match2:
-                        data_t = f"{match2.group(3)}/{match2.group(2)}/{match2.group(1)}"
-                    else:
-                        try:
-                            with open(percorso_completo, 'r', encoding='utf-8', errors='ignore') as f:
-                                l1 = f.readline().strip()
-                                l2 = f.readline().strip()
-                                if l1.lower().startswith('date,') and ',' in l2:
-                                    raw_d = l2.split(',')[0].strip()
-                                    if ' ' in raw_d: raw_d = raw_d.split(' ')[0]
-                                    dt_p = pd.to_datetime(raw_d, errors='coerce')
-                                    if pd.notna(dt_p):
-                                        data_t = dt_p.strftime('%d/%m/%Y')
-                        except:
-                            pass
-                
-                if data_t == "??/??/??":
-                    try:
-                        mtime = os.path.getmtime(percorso_completo)
-                        data_t = datetime.fromtimestamp(mtime).strftime("%d/%m/%Y")
-                    except:
-                        pass
-                
-                alias_pulito = file if col_base == "Test Sconosciuto" else col_base.replace(" - Picco Max", "")
-                for k in ["Concentrica", "Eccentrica", "Stese", "Critical Force"]:
-                    if k.lower() in alias_pulito.lower() and not alias_pulito.lower().startswith("dita"):
-                        alias_pulito = f"Dita - {alias_pulito}"
-                chiave_tendina = f"[{data_t}] {alias_pulito}"
-                
-                col_basso = col_base.lower()
-                is_endurance = "endurance" in col_basso or "critical force" in col_basso or "30''" in col_basso
-                
-                if is_endurance:
-                    file_endurance[chiave_tendina] = percorso_completo
-                elif col_base != "Test Sconosciuto":
-                    file_forza[chiave_tendina] = percorso_completo
-                else:
-                    if '30s' in file.lower() or '7-3' in file.lower() or 'cf' in file.lower(): file_endurance[chiave_tendina] = percorso_completo
-                    else: file_forza[chiave_tendina] = percorso_completo
-
-if False:
-    st.markdown("### Laboratorio Forza (Curve Isometria & RFD)")
-    st.markdown("<div class='coach-tip'><b>Pillola Biomeccanica:</b> Una linea che sale molto ripida nei primissimi decimi di secondo indica un eccellente <i>Tasso di Sviluppo della Forza (RFD)</i>. Questa è la famosa 'forza di contatto' che ti permette di tenere le prese in modo dinamico. Una curva tremolante in cima, invece, evidenzia una scarsa stiffness (rigidità) tendinea.</div>", unsafe_allow_html=True)
-    
-    if file_forza:
-        # FIX ORDINAMENTO: Uso la funzione che estrae la data reale
-        chiavi_ordinate = sorted(file_forza.keys(), key=estrai_data_per_ordinamento, reverse=True)
-        alias_sel = st.selectbox("Seleziona una Curva di Forza (in ordine cronologico):", chiavi_ordinate)
-        confronto_bilaterale = st.toggle("Sovrapponi Lato Opposto (Confronto DX/SX)", key="toggle_bilaterale_forza")
-        if alias_sel:
-            file_sel = file_forza[alias_sel]
-            df_curva, col_peso, err_msg = leggi_curva_csv(file_sel)
-            if df_curva is not None and col_peso in df_curva.columns:
-                try:
-                    picco_max = df_curva[col_peso].max()
-                    val_picco = f"{picco_max:.1f} kg" if pd.notna(picco_max) else "N/D"
-                    st.success(f"**Picco Rilevato:** {val_picco}")
-                    
-                    fig, ax = plt.subplots(figsize=fig_size)
-                    if confronto_bilaterale:
-                        alias_opp = None
-                        if " DX" in alias_sel:
-                            alias_opp = alias_sel.replace(" DX", " SX")
-                        elif " SX" in alias_sel:
-                            alias_opp = alias_sel.replace(" SX", " DX")
-                            
-                        if alias_opp and alias_opp in file_forza:
-                            df_opp, col_peso_opp, _ = leggi_curva_csv(file_forza[alias_opp])
-                            if df_opp is not None and col_peso_opp in df_opp.columns:
-                                if " DX" in alias_sel:
-                                    ax.plot(df_curva['time_sec'], df_curva[col_peso], color='#3b82f6', linewidth=2, label='Lato Destro (DX)')
-                                    ax.plot(df_opp['time_sec'], df_opp[col_peso_opp], color='#10b981', linewidth=2, label='Lato Sinistro (SX)')
-                                else:
-                                    ax.plot(df_opp['time_sec'], df_opp[col_peso_opp], color='#3b82f6', linewidth=2, label='Lato Destro (DX)')
-                                    ax.plot(df_curva['time_sec'], df_curva[col_peso], color='#10b981', linewidth=2, label='Lato Sinistro (SX)')
-                                ax.legend()
-                            else:
-                                st.info("Test del lato opposto non trovato per questa specifica data.")
-                                ax.plot(df_curva['time_sec'], df_curva[col_peso], color='#8b5cf6', linewidth=2)
-                        else:
-                            st.info("Test del lato opposto non trovato per questa specifica data.")
-                            ax.plot(df_curva['time_sec'], df_curva[col_peso], color='#8b5cf6', linewidth=2)
-                    else:
-                        ax.plot(df_curva['time_sec'], df_curva[col_peso], color='#8b5cf6', linewidth=2)
-                    ax.set_ylabel("Forza (kg)"); ax.set_xlabel("Tempo (s)"); ax.grid(True, alpha=0.3)
-                    st.pyplot(fig, use_container_width=True)
-                except Exception:
-                    st.info("Curva non disponibile per questo test (N/D).")
-            else:
-                st.info("Dati curva non disponibili (N/D).")
-    else: st.warning("Nessun test di Forza Specifica trovato nel tuo archivio.")
-
-if False:
-    st.markdown("### Laboratorio Endurance (Sistemi Energetici)")
-    st.markdown("<div class='coach-tip'><b>Fisiologia dell'Arrampicata:</b> Nel test <b>7:3 (Critical Force)</b> cerchiamo il <i>plateau metabolico</i>: la forza media che riesci a mantenere nell'ultimo blocco di ripetizioni. Nel test <b>30s</b>, un crollo repentino della forza (box rossi) indica una scarsa capillarizzazione: il muscolo si acidifica velocemente e le cellule non riescono a smaltire le scorie.</div>", unsafe_allow_html=True)
-    
-    def colore_percentuale(val):
-        if pd.isna(val) or val == "": return ''
-        try: 
-            v = float(val)
-            if v >= 90: return 'background-color: #dcfce7; color: #166534; font-weight: bold;' 
-            elif v >= 80: return 'background-color: #fef08a; color: #854d0e; font-weight: bold;'
-            elif v >= 70: return 'background-color: #fed7aa; color: #9a3412; font-weight: bold;'
-            else: return 'background-color: #fee2e2; color: #991b1b; font-weight: bold;'
-        except: return ''
-        
-    def formatta_numero(val): return f"{val:.1f}" if isinstance(val, (int, float)) else val
-
-    if file_endurance:
-        # FIX ORDINAMENTO: Uso la funzione che estrae la data reale
-        chiavi_ordinate = sorted(file_endurance.keys(), key=estrai_data_per_ordinamento, reverse=True)
-        alias_sel = st.selectbox("Seleziona una Curva Metabolica (in ordine cronologico):", chiavi_ordinate)
-        confronto_bilaterale = st.toggle("Sovrapponi Lato Opposto (Confronto DX/SX)", key="toggle_bilaterale_endurance")
-        if alias_sel:
-            file_sel = file_endurance[alias_sel]
-            try:
-                with open(file_sel, 'r', encoding='utf-8', errors='ignore') as f: lines = f.readlines()
-                start_idx = next((i for i, l in enumerate(lines) if l.lower().startswith('time,weight') or l.lower().startswith('time,force')), -1)
-                
-                if start_idx != -1:
-                    df_curva = pd.read_csv(io.StringIO("".join(lines[start_idx:])))
-                    col_peso = 'weight' if 'weight' in df_curva.columns else df_curva.columns[1]
-                    df_curva['time_sec'] = pd.to_numeric(df_curva['time'], errors='coerce')
-                    if df_curva['time_sec'].max() > 100000: df_curva['time_sec'] = (df_curva['time_sec'] - df_curva['time_sec'].iloc[0]) / 1_000_000
-                    else: df_curva['time_sec'] = df_curva['time_sec'] - df_curva['time_sec'].iloc[0]
-                    
-                    fig, ax = plt.subplots(figsize=fig_size)
-                    if confronto_bilaterale:
-                        alias_opp = None
-                        if " DX" in alias_sel:
-                            alias_opp = alias_sel.replace(" DX", " SX")
-                        elif " SX" in alias_sel:
-                            alias_opp = alias_sel.replace(" SX", " DX")
-                            
-                        if alias_opp and alias_opp in file_endurance:
-                            df_opp, col_peso_opp, _ = leggi_curva_csv(file_endurance[alias_opp])
-                            if df_opp is not None and col_peso_opp in df_opp.columns:
-                                if " DX" in alias_sel:
-                                    ax.plot(df_curva['time_sec'], df_curva[col_peso], color='#3b82f6', linewidth=1.5, label='Lato Destro (DX)')
-                                    ax.plot(df_opp['time_sec'], df_opp[col_peso_opp], color='#10b981', linewidth=1.5, label='Lato Sinistro (SX)')
-                                else:
-                                    ax.plot(df_opp['time_sec'], df_opp[col_peso_opp], color='#3b82f6', linewidth=1.5, label='Lato Destro (DX)')
-                                    ax.plot(df_curva['time_sec'], df_curva[col_peso], color='#10b981', linewidth=1.5, label='Lato Sinistro (SX)')
-                                ax.legend()
-                            else:
-                                st.info("Test del lato opposto non trovato per questa specifica data.")
-                                ax.plot(df_curva['time_sec'], df_curva[col_peso], color='#0ea5e9', linewidth=1.5)
-                        else:
-                            st.info("Test del lato opposto non trovato per questa specifica data.")
-                            ax.plot(df_curva['time_sec'], df_curva[col_peso], color='#0ea5e9', linewidth=1.5)
-                    else:
-                        ax.plot(df_curva['time_sec'], df_curva[col_peso], color='#0ea5e9', linewidth=1.5)
-                    ax.set_ylabel("Forza (kg)"); ax.set_xlabel("Tempo (s)"); ax.grid(True, alpha=0.3)
-                    st.pyplot(fig, use_container_width=True)
-                    
-                    nome = os.path.basename(file_sel).lower()
-                    if "30" in nome or "endurance" in nome:
-                        df_curva['Sec'] = np.floor(df_curva['time_sec']).astype(int)
-                        df_30 = df_curva[(df_curva['Sec'] >= 0) & (df_curva['Sec'] < 30)].groupby('Sec')[col_peso].mean().reset_index()
-                        df_30.columns = ['Intervallo (s)', 'Forza Media (kg)']
-                        df_30['Intervallo (s)'] = df_30['Intervallo (s)'].apply(lambda x: f"{x}-{x+1}s")
-                        picco_ass = df_30['Forza Media (kg)'].max()
-                        df_30['% Max'] = round((df_30['Forza Media (kg)'] / picco_ass) * 100, 1)
-                        for col in ['Forza Media (kg)', '% Max']: df_30[col] = df_30[col].apply(formatta_numero)
-                        
-                        try: styled_df = df_30.style.map(colore_percentuale, subset=['% Max'])
-                        except AttributeError: styled_df = df_30.style.applymap(colore_percentuale, subset=['% Max'])
-                        st.markdown(styled_df.to_html(index=False), unsafe_allow_html=True)
-                        
-                    elif "73" in nome or "7-3" in nome or "cf" in nome:
-                        df_curva['Set'] = np.floor(df_curva['time_sec'] / 10).astype(int) + 1
-                        df_73 = df_curva[df_curva['Set'] <= 25].groupby('Set')[col_peso].max().reset_index()
-                        df_73.columns = ['Set', 'Picco (kg)']
-                        picco_ass = df_73['Picco (kg)'].max()
-                        df_73['% del Max'] = round((df_73['Picco (kg)'] / picco_ass) * 100, 1)
-                        for col in ['Picco (kg)', '% del Max']: df_73[col] = df_73[col].apply(formatta_numero)
-                        
-                        try: styled_df = df_73.style.map(colore_percentuale, subset=['% del Max'])
-                        except AttributeError: styled_df = df_73.style.applymap(colore_percentuale, subset=['% del Max'])
-                        st.markdown(styled_df.to_html(index=False), unsafe_allow_html=True)
-                else: st.error("Formato CSV non valido.")
-            except Exception as e: st.error(f"Errore lettura curva: {e}")
-    else: st.warning("Nessun test Endurance trovato nel tuo archivio.")
 
 with tab4:
     st.markdown("### Storico Analitico (Progressioni)")
@@ -1588,29 +1293,38 @@ with tab4:
         test_sel = mappa_ui_to_raw[test_sel_ui]
         metrica_selezionata = test_sel
         is_rfd_sel = "rfd" in metrica_selezionata.lower()
-        if metrica_selezionata == "N° Trazioni":
-            unita = ""        # Nessuna unità di misura (è solo un numero)
-            formato = ".0f"   # Nessun decimale (es. 7 anziché 7.0)
-        elif metrica_selezionata == "Trazione Isometria 90°":
+
+        metriche_rep = ["N° Trazioni", "Push-up MAX rep", "Sit-up in 30''"]
+        metriche_sec = ["Trazione Isometria 90°", "Campus Ladder - Sec Attivi", "Planck palla medica sec.", "Squat contro parete"]
+        metriche_cm = ["Box Jump", "H.J. da fermo", "L.J. da fermo"]
+
+        is_intero = metrica_selezionata in metriche_rep or "rep" in metrica_selezionata.lower()
+        is_sec = metrica_selezionata in metriche_sec or "sec" in metrica_selezionata.lower()
+        is_cm = metrica_selezionata in metriche_cm or "(cm)" in metrica_selezionata.lower()
+
+        if is_intero:
+            unita = " rep"
+            formato = ".0f"
+        elif is_sec:
             unita = " sec"
             formato = ".1f"
-        elif "(cm)" in metrica_selezionata:
+        elif is_cm:
             unita = " cm"
             formato = ".1f"
-        elif "Sec" in metrica_selezionata or "sec" in metrica_selezionata or "30''" in metrica_selezionata:
-            unita = ""
-            formato = ".1f"
         elif is_rfd_sel:
-            unita = " kg/s"
+            unita = " kg in 0,1 s"
             formato = ".1f"
         else:
             unita = " kg"
-            formato = ".1f"   # Mantiene i decimali per i pesi (es. 27.5 kg)
+            formato = ".1f"
 
+        is_forza_kg = not (is_intero or is_sec or is_cm or is_rfd_sel) and metrica_selezionata != "Peso Corporeo"
         if is_rfd_sel:
-            modalita = col_s2.radio("Modalità di Visualizzazione:", ["Assoluto (kg/s)", "Relativo al Peso (BW/s)", "Relativo a Fmax (% Fmax/s)"], horizontal=True)
-        else:
+            modalita = col_s2.radio("Modalità di Visualizzazione:", ["Scatto (kg in 0,1 s)", "Spinta sul Peso (% BW in 0,1 s)", "Tempo al Max (ms)"], horizontal=True)
+        elif is_forza_kg:
             modalita = col_s2.radio("Modalità di Visualizzazione:", ["Carico Assoluto (kg)", "Forza Relativa (% BW)"], horizontal=True)
+        else:
+            modalita = None
         
         chiave_testo = next((k for k in TESTI_FISIOLOGIA.keys() if k.lower() in test_sel.lower()), None)
         if chiave_testo: st.markdown(f"<div class='bio-info-box'><b>Anatomia e Funzione:</b><br>{TESTI_FISIOLOGIA[chiave_testo].replace(chr(10), '<br>')}</div>", unsafe_allow_html=True)
@@ -1619,34 +1333,38 @@ with tab4:
         match_dx = [c for c in df_atleta.columns if c.replace(' DX', '') == test_sel and ' DX' in c]
         match_sx = [c for c in df_atleta.columns if c.replace(' SX', '') == test_sel and ' SX' in c]
         
-        if metrica_selezionata == "N° Trazioni":
+        if is_intero:
             unita_plot = unita
             formato_plot = formato
-            unita_misura = "N° Trazioni"
-        elif metrica_selezionata == "Trazione Isometria 90°":
+            unita_misura = "Ripetizioni (rep)"
+        elif is_sec:
             unita_plot = unita
             formato_plot = formato
             unita_misura = "Tempo (sec)"
+        elif is_cm:
+            unita_plot = unita
+            formato_plot = formato
+            unita_misura = "Misura (cm)"
         elif modalita == "Forza Relativa (% BW)":
             unita_plot = " %"
             formato_plot = ".1f"
             unita_misura = "% BW"
-        elif modalita == "Relativo al Peso (BW/s)":
-            unita_plot = " BW/s"
-            formato_plot = ".2f"
-            unita_misura = "BW/s"
-        elif modalita == "Relativo a Fmax (% Fmax/s)":
-            unita_plot = "% Fmax/s"
+        elif modalita == "Scatto (kg in 0,1 s)":
+            unita_plot = " kg"
+            formato_plot = ".1f"
+            unita_misura = "Scatto (kg in 0,1 s)"
+        elif modalita == "Spinta sul Peso (% BW in 0,1 s)":
+            unita_plot = "% BW"
             formato_plot = ".0f"
-            unita_misura = "% Fmax/s"
-        elif is_rfd_sel:
-            unita_plot = unita
-            formato_plot = formato
-            unita_misura = "kg/s"
+            unita_misura = "% BW in 0,1 s"
+        elif modalita == "Tempo al Max (ms)":
+            unita_plot = " ms"
+            formato_plot = ".0f"
+            unita_misura = "Tempo al Max (ms)"
         else:
             unita_plot = unita
             formato_plot = formato
-            unita_misura = f"Forza ({unita.strip()})" if unita.strip() else metrica_selezionata
+            unita_misura = "Peso (kg)" if metrica_selezionata == "Peso Corporeo" else f"Forza ({unita.strip()})"
 
         def trova_serie_fmax_plot(col_target, df_src):
             col_l = col_target.lower()
@@ -1670,20 +1388,22 @@ with tab4:
             if col_nome not in df_plot.columns or df_plot.empty:
                 return False
             y_vals = pd.to_numeric(df_plot[col_nome].astype(str).str.replace(',', '.'), errors='coerce')
-            if modalita == "Forza Relativa (% BW)" and metrica_selezionata not in ["N° Trazioni", "Trazione Isometria 90°"] and 'Peso Corporeo' in df_plot.columns:
+            if modalita == "Forza Relativa (% BW)" and is_forza_kg and 'Peso Corporeo' in df_plot.columns:
                 pesi = pd.to_numeric(df_plot['Peso Corporeo'].astype(str).str.replace(',', '.'), errors='coerce')
                 pesi = pesi.where(pesi > 0)
                 y_vals = (y_vals / pesi) * 100
-            elif modalita == "Relativo al Peso (BW/s)" and 'Peso Corporeo' in df_atleta.columns:
+            elif modalita == "Scatto (kg in 0,1 s)":
+                y_vals = y_vals / 10.0
+            elif modalita == "Spinta sul Peso (% BW in 0,1 s)" and 'Peso Corporeo' in df_atleta.columns:
                 pesi_full = pd.to_numeric(df_atleta['Peso Corporeo'].astype(str).str.replace(',', '.'), errors='coerce')
                 pesi_full = pesi_full.where(pesi_full > 0).ffill().bfill()
                 pesi = pesi_full.loc[df_plot.index]
-                y_vals = y_vals / pesi
-            elif modalita == "Relativo a Fmax (% Fmax/s)":
+                y_vals = ((y_vals / 10.0) / pesi) * 100
+            elif modalita == "Tempo al Max (ms)":
                 fmax_full = trova_serie_fmax_plot(col_nome, df_atleta)
                 if fmax_full is not None:
                     fmax_plot = fmax_full.loc[df_plot.index]
-                    y_vals = (y_vals / fmax_plot) * 100
+                    y_vals = (fmax_plot / y_vals.where(y_vals > 0)) * 1000
                 else:
                     y_vals = pd.Series(np.nan, index=df_plot.index)
 
@@ -1693,17 +1413,17 @@ with tab4:
                 return False
             y_vals = df_plot['_y_val']
 
-            if metrica_selezionata == "N° Trazioni":
-                # Forza il formato a zero decimali senza scritte aggiuntive
-                etichette_grafico = [f"{v:.0f}" if pd.notna(v) else "" for v in y_vals]
+            if is_intero:
+                etichette_grafico = [f"{v:.0f}{unita}" if pd.notna(v) else "" for v in y_vals]
             elif modalita == "Forza Relativa (% BW)":
                 etichette_grafico = [f"{v:.1f} %" if pd.notna(v) else "" for v in y_vals]
-            elif modalita == "Relativo al Peso (BW/s)":
-                etichette_grafico = [f"{v:.2f} BW/s" if pd.notna(v) else "" for v in y_vals]
-            elif modalita == "Relativo a Fmax (% Fmax/s)":
-                etichette_grafico = [f"{v:.0f}% Fmax/s" if pd.notna(v) else "" for v in y_vals]
+            elif modalita == "Scatto (kg in 0,1 s)":
+                etichette_grafico = [f"{v:.1f} kg" if pd.notna(v) else "" for v in y_vals]
+            elif modalita == "Spinta sul Peso (% BW in 0,1 s)":
+                etichette_grafico = [f"{v:.0f}% BW" if pd.notna(v) else "" for v in y_vals]
+            elif modalita == "Tempo al Max (ms)":
+                etichette_grafico = [f"{v:.0f} ms" if pd.notna(v) else "" for v in y_vals]
             else:
-                # Forza il formato a 1 decimale con i kg (o unità corrente)
                 etichette_grafico = [f"{v:.1f}{unita}" if pd.notna(v) else "" for v in y_vals]
             fig.add_trace(go.Scatter(
                 x=df_plot['Data'],
@@ -1728,8 +1448,8 @@ with tab4:
         if not (match_dx and match_sx) and metrica_selezionata in df_atleta.columns:
             s_stat = pd.to_numeric(df_atleta[metrica_selezionata].astype(str).str.replace(',', '.'), errors='coerce').dropna()
             if not s_stat.empty:
-                ultimo_valore = float(s_stat.iloc[-1])
-                best_val_stat = float(s_stat.max())
+                ultimo_valore = float(s_stat.iloc[-1]) / 10.0 if is_rfd_sel else float(s_stat.iloc[-1])
+                best_val_stat = float(s_stat.max()) / 10.0 if is_rfd_sel else float(s_stat.max())
                 col_u_at, col_b_at = st.columns(2)
                 col_u_at.metric("Ultimo Valore", value=f"{ultimo_valore:{formato}}{unita}")
                 col_b_at.metric("Massimale Storico", value=f"{best_val_stat:{formato}}{unita}")
@@ -1758,10 +1478,10 @@ with tab4:
         fig.update_yaxes(
             fixedrange=True,
             gridcolor='rgba(0,0,0,0.08)',
-            dtick=1 if metrica_selezionata == "N° Trazioni" else None,
-            tickformat=".0f" if metrica_selezionata == "N° Trazioni" else None
+            dtick=1 if is_intero else None,
+            tickformat=".0f" if is_intero else None
         )
-        st.plotly_chart(fig, use_container_width=True, config={'displayModeBar': False})
+        st.plotly_chart(fig, width='stretch', config={'displayModeBar': False})
             
         with st.expander("Tabella Dati Completa (Record evidenziati in DarkGoldenRod)", expanded=False):
             df_tab4 = df_atleta.drop(columns=['Data_dt', '_Data_Sort'], errors='ignore').dropna(axis=1, how='all').copy()
@@ -1778,7 +1498,7 @@ with tab4:
                     
             if colonne_numeriche:
                 try:
-                    fmt_dict = {c: ("{:.0f}" if c == "N° Trazioni" else "{:.1f}") for c in colonne_numeriche}
+                    fmt_dict = {c: ("{:.0f}" if (c in metriche_rep or "rep" in c.lower()) else "{:.1f}") for c in colonne_numeriche}
                     styled_df_tab4 = df_tab4.style.highlight_max(subset=colonne_numeriche, color='#b8860b', axis=0).format(fmt_dict, na_rep="-")
                     st.dataframe(styled_df_tab4, width='stretch', hide_index=True)
                 except Exception:
@@ -1867,7 +1587,7 @@ with tab5:
                     )
                     fig_mvst.update_xaxes(type='date', tickformat='%d/%m/%Y', hoverformat='%d/%m/%Y', fixedrange=True, gridcolor='rgba(0,0,0,0.08)')
                     fig_mvst.update_yaxes(fixedrange=True, gridcolor='rgba(0,0,0,0.08)')
-                    st.plotly_chart(fig_mvst, use_container_width=True, config={'displayModeBar': False})
+                    st.plotly_chart(fig_mvst, width='stretch', config={'displayModeBar': False})
         
         st.markdown("#### 2. Sicurezza Strutturale (Dita & Pulegge)")
         st.markdown("<div class='coach-tip'><b>Come leggere questo dato:</b> La forza <b>Eccentrica</b> (tenuta passiva) è il limite di sicurezza dei tuoi tendini e pulegge. Se la forza <b>Concentrica</b> (quello che tiri attivamente) si avvicina al 95% dell'eccentrica, le pulegge sono molto sollecitate: meglio evitare movimenti bruschi e lavorare con tenute controllate.</div>", unsafe_allow_html=True)
@@ -1955,7 +1675,7 @@ with tab5:
             fig_fz.update_yaxes(fixedrange=True)
             fig_fz.update_yaxes(title_text=etichetta_forza, secondary_y=False)
             fig_fz.update_yaxes(title_text="Peso Corporeo (kg)", tickformat=".1f", showgrid=False, secondary_y=True)
-            st.plotly_chart(fig_fz, use_container_width=True, config={'displayModeBar': False})
+            st.plotly_chart(fig_fz, width='stretch', config={'displayModeBar': False})
 
         col_pull_fz = None
         etichetta_forza = ""
